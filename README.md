@@ -1,0 +1,52 @@
+# Bass Lab
+
+Modificateur audio local : vitesse, bass boost, reverb et muffle.
+Aperçu en temps réel dans le navigateur, export MP3 de la chanson entière.
+
+## Prérequis
+
+- Python 3.10+ (bibliothèque standard uniquement)
+- `ffmpeg` / `ffprobe` dans le `PATH` (`brew install ffmpeg`)
+
+## Lancer l'interface
+
+```bash
+python3 app.py
+```
+
+Puis ouvrir <http://127.0.0.1:8765>. Les sons sont lus depuis `library/`
+(bouton « + » pour en importer), les exports vont dans `exports/`.
+
+## Ligne de commande
+
+```bash
+python3 render.py "library/Mon son.wav" --speed 1.25 --bass 5 --reverb 3 --muffle 0
+```
+
+## Effets
+
+| Réglage | Plage standard | Mode Max | Traitement |
+|---|---|---|---|
+| Vitesse | ×0.5 à ×2 | ×0.25 à ×3 | Rééchantillonnage : tempo et hauteur changent ensemble |
+| Bass | 0 à 10 | 0 à 20 | Bosse à 70 Hz + gain avant écrêtage dur |
+| Reverb | 0 à 10 | 0 à 20 | Convolution, envoi filtré sous 200 Hz, queue de 2 à 11.3 s |
+| Muffle | 0 à 10 | 0 à 20 | Étagère de basses + double passe-bas, de 20 kHz à 250 Hz (60 Hz en mode Max) |
+
+0 = effet coupé. Le mode Max s'active dans l'interface (soulever le capot rouge, puis basculer
+l'interrupteur) ; en ligne de commande, les niveaux 11-20 sont toujours acceptés.
+
+## Interface
+
+- Potentiomètres : glisser verticalement (Maj = réglage fin), molette, flèches / Page ↑↓ / Début / Fin,
+  double-clic = valeur par défaut.
+- Volume : écoute seulement, n'affecte pas l'export.
+- VU-mètre et voyant Peak : niveau du son rendu.
+
+Les paramètres de chaque niveau sont définis une seule fois dans `effects.py` ;
+l'interface les récupère via `/api/levels`, l'aperçu et l'export sont donc identiques.
+
+## Tests
+
+```bash
+python3 -m unittest discover -s tests -v
+```
