@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bass Lab</title>
+<link rel="icon" href="data:,">
+<link rel="preload" href="/fonts/barlow-condensed-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/console.css">
+<script src="/console.js" defer></script>
+</head>
+<body>
+<svg class="sprite" aria-hidden="true">
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M6 4.5h4.5v15H6zM13.5 4.5H18v15h-4.5z"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M10.5 4.5h3v6h6v3h-6v6h-3v-6h-6v-3h6z"/></symbol>
+</svg>
+
+<main class="rack">
+  <div class="faceplate">
+    <span class="screw tl" aria-hidden="true"></span><span class="screw tr" aria-hidden="true"></span>
+    <span class="screw bl" aria-hidden="true"></span><span class="screw br" aria-hidden="true"></span>
+
+    <header class="brand">
+      <span class="power" id="power" aria-hidden="true"></span>
+      <h1>Bass Lab</h1>
+      <span class="model">BL-20</span>
+
+      <div class="max-unit">
+        <span class="engrave" id="maxLabel">Max</span>
+        <div class="guard" id="guard" data-open="false">
+          <button class="toggle" id="maxSwitch" type="button" role="switch" aria-checked="false"
+                  aria-labelledby="maxLabel" disabled><span class="lever"></span></button>
+          <button class="cover" id="maxCover" type="button" aria-expanded="false" aria-controls="maxSwitch"
+                  aria-label="Capot du mode Max"></button>
+        </div>
+        <span class="lamp" id="maxLamp" aria-hidden="true"></span>
+      </div>
+    </header>
+
+    <section class="lcd" aria-label="Afficheur">
+      <p class="lcd-title" id="lcdTitle">—</p>
+      <p class="lcd-row">
+        <span id="time">0:00 / 0:00</span>
+        <span id="lcdSpeed">×1</span>
+        <span id="pitch">+0.0 ST</span>
+      </p>
+      <p class="lcd-status" id="status" role="status"></p>
+    </section>
+
+    <section class="vu" aria-label="VU-mètre">
+      <div class="vu-face">
+        <svg id="vuSvg" viewBox="0 0 200 118" aria-hidden="true"></svg>
+        <span class="vu-mark">VU</span>
+      </div>
+      <span class="peak"><span class="led" id="peakLed"></span><span class="engrave">Peak</span></span>
+    </section>
+
+    <section class="monitor" aria-label="Volume d'écoute">
+      <span class="engrave" id="volumeLabel">Volume</span>
+      <input class="fader" id="volume" type="range" min="0" max="100" step="1" value="80" aria-labelledby="volumeLabel">
+      <output class="led-window" id="volumeVal" for="volume">80</output>
+    </section>
+
+    <section class="deck" aria-label="Lecture">
+      <div class="source">
+        <select id="song" aria-label="Son"></select>
+        <button class="key" id="addBtn" type="button" aria-label="Ajouter un son"><svg><use href="#i-plus"/></svg></button>
+        <input id="file" type="file" accept=".wav,.mp3,.m4a,.flac,.ogg,.aac,audio/*" hidden>
+      </div>
+      <div class="transport">
+        <button class="key key-play" id="play" type="button" aria-label="Lecture" disabled>
+          <svg><use href="#i-play" id="playIcon"/></svg><span class="key-led" aria-hidden="true"></span>
+        </button>
+        <button class="key" id="stop" type="button" aria-label="Stop" disabled><svg><use href="#i-stop"/></svg></button>
+        <input class="tape" id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Position" disabled>
+      </div>
+    </section>
+
+    <section class="channels" aria-label="Effets">
+      <div class="channel">
+        <span class="engrave" id="speedLabel">Vitesse</span>
+        <div class="knob" id="speed" role="slider" tabindex="0" aria-labelledby="speedLabel">
+          <svg class="scale" viewBox="0 0 150 150" aria-hidden="true"></svg>
+          <div class="cap"><span class="index"></span></div><span class="shine" aria-hidden="true"></span>
+        </div>
+        <output class="led-window" id="speedVal">×1</output>
+        <button class="key key-small" id="resetSpeed" type="button">Défaut</button>
+      </div>
+      <div class="channel">
+        <span class="engrave" id="bassLabel">Bass</span>
+        <div class="knob" id="bass" role="slider" tabindex="0" aria-labelledby="bassLabel">
+          <svg class="scale" viewBox="0 0 150 150" aria-hidden="true"></svg>
+          <div class="cap"><span class="index"></span></div><span class="shine" aria-hidden="true"></span>
+        </div>
+        <output class="led-window" id="bassVal">0</output>
+      </div>
+      <div class="channel">
+        <span class="engrave" id="reverbLabel">Reverb</span>
+        <div class="knob" id="reverb" role="slider" tabindex="0" aria-labelledby="reverbLabel">
+          <svg class="scale" viewBox="0 0 150 150" aria-hidden="true"></svg>
+          <div class="cap"><span class="index"></span></div><span class="shine" aria-hidden="true"></span>
+        </div>
+        <output class="led-window" id="reverbVal">0</output>
+      </div>
+      <div class="channel">
+        <span class="engrave" id="muffleLabel">Muffle</span>
+        <div class="knob" id="muffle" role="slider" tabindex="0" aria-labelledby="muffleLabel">
+          <svg class="scale" viewBox="0 0 150 150" aria-hidden="true"></svg>
+          <div class="cap"><span class="index"></span></div><span class="shine" aria-hidden="true"></span>
+        </div>
+        <output class="led-window" id="muffleVal">0</output>
+      </div>
+    </section>
+
+    <section class="rec" aria-label="Export">
+      <button class="rec-button" id="export" type="button" aria-labelledby="recLabel" disabled>
+        <span class="rec-ring" aria-hidden="true"></span>
+      </button>
+      <span class="engrave" id="recLabel">Export MP3</span>
+    </section>
+  </div>
+</main>
+</body>
+</html>
