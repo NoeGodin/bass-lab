@@ -1,0 +1,9 @@
+library/
+exports/
+archive/
+inspiration/
+cache/
+
+__pycache__/
+*.pyc
+.DS_Store
