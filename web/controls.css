@@ -346,7 +346,7 @@ body.is-playing .key-led { background: var(--led-green); box-shadow: 0 0 8px rgb
 @keyframes rec-blink { 50% { opacity: 0.15; } }
 
 .key:focus-visible, .tape:focus-visible, .fader:focus-visible,
-.switch button:focus-visible, .songs button:focus-visible, .preset-form input:focus-visible, .rec-button:focus-visible {
+.switch button:focus-visible, .songs button:focus-visible, .folders button:focus-visible, .text-field:focus-visible, .rec-button:focus-visible {
   outline: 2px solid var(--lcd);
   outline-offset: 3px;
 }

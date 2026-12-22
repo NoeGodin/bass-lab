@@ -84,10 +84,17 @@ body {
   min-height: 0;
   padding: var(--gap) 0 var(--gap) 24px;
 }
-.library-head { display: flex; align-items: center; justify-content: space-between; }
+.library-head { flex: none; display: flex; align-items: center; gap: 8px; height: 38px; }
+.library-head h2 { margin-right: auto; white-space: nowrap; }
+.library-head .text-field { height: 34px; }
+#folderFile { width: 76px; justify-content: center; }
+#folderFile[aria-pressed="true"] { color: var(--led-green); }
+.folders { flex: none; height: 138px; }
 .songs {
   flex: 1;
   min-height: 0;
+}
+.songs, .folders {
   margin: 0;
   padding: 6px;
   overflow-y: auto;
@@ -98,8 +105,9 @@ body {
   box-shadow: inset 0 3px 10px rgb(0 0 0 / 0.8), 0 1px 0 var(--groove-light);
   scrollbar-color: #55565c transparent;
   scrollbar-width: thin;
+  scrollbar-gutter: stable;
 }
-.songs button {
+.songs button, .folders button {
   display: block;
   width: 100%;
   padding: 8px 10px;
@@ -114,9 +122,25 @@ body {
   text-overflow: ellipsis;
   cursor: pointer;
 }
-.songs button:hover { background: rgb(255 255 255 / 0.06); color: var(--engrave); }
+.songs button:hover, .folders button:hover:not(:disabled) { background: rgb(255 255 255 / 0.06); color: var(--engrave); }
 .songs button[aria-current] { background: #3a2a10; color: var(--lcd); font-weight: 700; }
-.songs button:focus-visible { outline-offset: -2px; }
+.songs button:focus-visible, .folders button:focus-visible { outline-offset: -2px; }
+.songs.is-choosing button { padding-left: 34px; background-image: radial-gradient(circle at 18px 50%, #2c2c2e 5px, #6a6a6e 5.5px 6.5px, transparent 7px); }
+.songs.is-choosing button[aria-pressed="true"] {
+  background-color: rgb(95 224 122 / 0.12);
+  background-image: radial-gradient(circle at 18px 50%, var(--led-green) 5px, #1d7a33 5.5px 6.5px, transparent 7px);
+}
+.folders button { display: flex; align-items: center; gap: 10px; padding: 5px 10px; }
+.folders button[aria-pressed="true"] { color: var(--engrave); font-weight: 700; }
+.folders button[aria-pressed="true"] .lamp {
+  background: radial-gradient(circle at 35% 30%, #fff0cf, var(--led-amber) 45%, #7d4f06);
+  box-shadow: 0 0 9px 1px rgb(255 176 46 / 0.55);
+}
+.folders.is-filing .lamp { visibility: hidden; }
+.folders.is-filing button:not(:disabled), .folders button.is-target { background: rgb(95 224 122 / 0.12); color: var(--engrave); }
+.folders button:disabled { opacity: 0.4; cursor: default; }
+.folder-name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.folder-count { font: 400 14px var(--font-readout); color: var(--engrave-dim); }
 .songs-empty { padding: 12px 10px; color: var(--engrave-dim); font-size: 17px; }
 
 .display {
@@ -246,10 +270,10 @@ body {
 }
 .preset-note.ok { color: #8fe8a2; }
 .preset-note.err { color: #ff8a7d; font-weight: 700; }
-.preset-form input {
+.preset-form input { max-width: 380px; }
+.text-field {
   flex: 1;
   min-width: 80px;
-  max-width: 380px;
   height: 42px;
   padding: 0 12px;
   border: 0;

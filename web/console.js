@@ -1,5 +1,6 @@
 import { $, api, fmt, postJson } from "./dom.js";
 import { EffectsChain } from "./effects-chain.js";
+import { FolderList, ROOT_LABEL } from "./folder-list.js";
 import { Knob, levelTicks, speedTicks } from "./knob.js";
 import { LeverSwitch } from "./lever-switch.js";
 import { Player } from "./player.js";
@@ -26,8 +27,8 @@ const ui = {
 const ctx = new AudioContext();
 const knobs = {};
 const queue = new Queue();
-const state = { levels: null, songs: [], current: null, playWhenReady: false, seeking: false, peakUntil: 0 };
-let chain, player, recorder, presets, songList, meters, switches;
+const state = { levels: null, songs: [], current: null, loads: 0, playWhenReady: false, seeking: false, peakUntil: 0 };
+let chain, player, recorder, presets, songList, folders, meters, switches;
 
 function setStatus(msg, kind = "") { ui.status.textContent = ui.status.title = msg; ui.status.className = `lcd-status ${kind}`; }
 
@@ -122,6 +123,7 @@ function enableTransport() {
 async function selectSong(id, { play = player.playing || state.playWhenReady } = {}) {
   const song = state.songs.find((s) => s.id === id);
   if (!song) return;
+  const load = ++state.loads;
   player.pause(0);
   player.buffer = null;
   Object.assign(state, { current: song, playWhenReady: play });
@@ -133,19 +135,19 @@ async function selectSong(id, { play = player.playing || state.playWhenReady } =
     const res = await fetch(`/api/audio?id=${encodeURIComponent(id)}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const buffer = await ctx.decodeAudioData(await res.arrayBuffer());
-    if (state.current !== song) return;
+    if (state.loads !== load) return;
     player.buffer = buffer;
     setStatus("");
     if (state.playWhenReady) player.start(0);
   } catch (e) {
-    if (state.current !== song) return;
+    if (state.loads !== load) return;
     setStatus(`Lecture impossible : ${e.message}`, "err");
   }
   state.playWhenReady = false;
   enableTransport();
 }
 
-const songIds = () => state.songs.map((s) => s.id);
+const songIds = () => visibleSongs().map((s) => s.id);
 
 function playNext(options) {
   const id = queue.next(songIds(), state.current.id, switches.shuffle.on);
@@ -177,20 +179,81 @@ async function togglePlay() {
   else if (player.buffer) player.start();
 }
 
-async function loadSongs(selectId) {
-  state.songs = await api("/api/songs");
-  songList.show(state.songs);
-  if (!state.songs.length) { ui.lcdTitle.textContent = "Aucun son"; return; }
-  await selectSong(state.songs.some((s) => s.id === selectId) ? selectId : state.songs[0].id);
+const visibleSongs = () => state.songs.filter((s) => folders.includes(s));
+const plural = (n, word) => `${n} ${word}${n > 1 ? "s" : ""}`;
+const explain = (what, e) => setStatus(e.status === 404 ? "Serveur pas à jour : Ctrl+C puis python3 app.py" : `${what} : ${e.message}`, "err");
+
+function showSongs() {
+  const text = state.songs.length ? "Aucun son dans cette sélection." : "Aucun son. Ajoute un fichier audio pour commencer.";
+  songList.show(visibleSongs(), text);
 }
 
-async function upload(file) {
-  setStatus(`Envoi de ${file.name}…`);
+/** Relit la bibliothèque sans toucher à la lecture en cours. */
+async function refreshLibrary() {
+  const data = await api("/api/library");
+  state.songs = data.songs;
+  folders.show(data.folders, data.songs);
+  showSongs();
+}
+
+/** À l'arrêt, le lecteur se place sur le premier son des dossiers choisis. */
+function selectFolders() {
+  queue.reset();
+  showSongs();
+  const songs = visibleSongs();
+  if (player.playing || state.playWhenReady || !songs.length || songs.some((s) => s.id === state.current?.id)) return;
+  selectSong(songs[0].id, { play: false });
+}
+
+function setFiling(on) {
+  folders.setFiling(on);
+  songList.setChoosing(on);
+  setStatus(on ? "Coche, puis choisis le dossier" : "");
+}
+
+/** `ids` null : les sons cochés. */
+async function fileSongs(ids, folder) {
+  const songs = ids ?? [...songList.chosen];
+  if (!songs.length) { setStatus("Coche d'abord des sons", "err"); return; }
   try {
-    const data = await api(`/api/upload?filename=${encodeURIComponent(file.name)}`, { method: "POST", body: file });
-    await loadSongs(data.id);
-    setStatus(`${file.name} ajouté`, "ok");
-  } catch (e) { setStatus(`Ajout impossible : ${e.message}`, "err"); }
+    const { moved } = await postJson("/api/songs/move", { ids: songs, folder });
+    const currentId = moved[state.current?.id] ?? state.current?.id;
+    await refreshLibrary();
+    state.current = state.songs.find((s) => s.id === currentId) ?? state.current;
+    songList.mark(currentId);
+    if (folders.filing) setFiling(false);
+    setStatus(`${plural(songs.length, "son")} dans « ${folder || ROOT_LABEL} »`, "ok");
+  } catch (e) { explain("Rangement impossible", e); }
+}
+
+async function createFolder(name) {
+  try {
+    const created = await postJson("/api/folders", { name });
+    await refreshLibrary();
+    setStatus(`Dossier « ${created.name} » créé`, "ok");
+    return true;
+  } catch (e) { explain("Dossier non créé", e); return false; }
+}
+
+async function upload(files) {
+  const folder = folders.target;
+  let last = null;
+  let failure = null;
+  try {
+    for (const [i, file] of files.entries()) {
+      setStatus(`Envoi ${i + 1}/${files.length} : ${file.name}`);
+      const query = new URLSearchParams({ filename: file.name, folder });
+      last = await api(`/api/upload?${query}`, { method: "POST", body: file });
+    }
+  } catch (e) { failure = e; }
+  if (last) {
+    try {
+      await refreshLibrary();
+      if (!player.playing && !state.playWhenReady) await selectSong(last.id, { play: false });
+    } catch (e) { failure ??= e; }
+  }
+  if (failure) explain("Ajout impossible", failure);
+  else setStatus(`${plural(files.length, "son")} dans « ${folder || ROOT_LABEL} »`, "ok");
 }
 
 async function exportMp3() {
@@ -222,7 +285,11 @@ function tick(now) {
 
 function bindEvents() {
   ui.addBtn.addEventListener("click", () => ui.file.click());
-  ui.file.addEventListener("change", () => { if (ui.file.files[0]) upload(ui.file.files[0]); ui.file.value = ""; });
+  ui.file.addEventListener("change", () => {
+    const files = [...ui.file.files];
+    ui.file.value = "";
+    if (files.length) upload(files);
+  });
   ui.play.addEventListener("click", togglePlay);
   ui.stop.addEventListener("click", () => player.pause(0));
   ui.next.addEventListener("click", () => playNext());
@@ -271,14 +338,22 @@ async function init() {
   player = new Player(ctx, chain.input, { onEnded: trackEnded, onState: showPlaying });
   recorder = new Recorder(ctx, chain.output, setStatus);
   meters = [new VuMeter($("vuLeft"), chain.nodes.left), new VuMeter($("vuRight"), chain.nodes.right)];
-  songList = new SongList(pickSong);
+  songList = new SongList({ onPick: pickSong, onChosen: (choosing, n) => {
+    $("libraryLabel").textContent = choosing ? plural(n, "coché") : "Sons";
+  } });
+  folders = new FolderList({ onSelect: selectFolders, onFile: fileSongs, onCreate: createFolder });
+  folders.fileBtn.addEventListener("click", () => setFiling(!folders.filing));
   presets = new PresetBar({ read: readSettings, apply: applyPreset });
   createKnobs(state.levels.constants);
   bindEvents();
   restore();
   requestAnimationFrame(tick);
   presets.load();
-  await loadSongs().catch((e) => setStatus(`Chargement impossible : ${e.message}`, "err"));
+  try {
+    await refreshLibrary();
+    if (state.songs.length) await selectSong((visibleSongs()[0] ?? state.songs[0]).id);
+    else ui.lcdTitle.textContent = "Aucun son";
+  } catch (e) { explain("Chargement impossible", e); }
 }
 
 init();

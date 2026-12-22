@@ -18,6 +18,7 @@
   <symbol id="i-stop" viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></symbol>
   <symbol id="i-next" viewBox="0 0 24 24"><path d="M5 5v14l10-7zM16 5h3v14h-3z"/></symbol>
   <symbol id="i-prev" viewBox="0 0 24 24"><path d="M19 5v14L9 12zM5 5h3v14H5z"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 4.4 12 9.9l5.5-5.5 2.1 2.1-5.5 5.5 5.5 5.5-2.1 2.1-5.5-5.5-5.5 5.5-2.1-2.1L9.9 12 4.4 6.5z"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M10.5 4.5h3v6h6v3h-6v6h-3v-6h-6v-3h6z"/></symbol>
 </svg>
 
@@ -27,11 +28,22 @@
     <h1>Bass Lab</h1>
   </header>
 
-  <section class="library" aria-labelledby="libraryLabel">
+  <section class="library" aria-label="Bibliothèque">
+    <div class="library-head" id="folderActions">
+      <h2 class="engrave">Dossiers</h2>
+      <button class="key key-small" id="folderNew" type="button" aria-label="Créer un dossier"><svg aria-hidden="true"><use href="#i-plus"/></svg>Créer</button>
+      <button class="key key-small" id="folderFile" type="button" aria-pressed="false">Ranger</button>
+    </div>
+    <form class="library-head" id="folderForm" hidden>
+      <input class="text-field" id="folderName" type="text" maxlength="60" autocomplete="off" required aria-label="Nom du dossier" placeholder="Nom du dossier">
+      <button class="key key-small" type="submit">Créer</button>
+      <button class="key key-small" id="folderCancel" type="button" aria-label="Annuler"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+    </form>
+    <ul class="folders" id="folders"></ul>
     <div class="library-head">
-      <h2 class="engrave" id="libraryLabel">Sons</h2>
+      <h2 class="engrave" id="libraryLabel" aria-live="polite">Sons</h2>
       <button class="key key-small" id="addBtn" type="button"><svg aria-hidden="true"><use href="#i-plus"/></svg>Ajouter</button>
-      <input id="file" type="file" accept=".wav,.mp3,.m4a,.flac,.ogg,.aac,audio/*" hidden>
+      <input id="file" type="file" multiple accept=".wav,.mp3,.m4a,.flac,.ogg,.aac,audio/*" hidden>
     </div>
     <ol class="songs" id="songs"></ol>
   </section>
@@ -84,7 +96,7 @@
     </div>
     <form class="preset-form" id="presetForm" hidden>
       <label class="engrave" for="presetName">Nom du preset</label>
-      <input id="presetName" type="text" maxlength="32" autocomplete="off" required>
+      <input class="text-field" id="presetName" type="text" maxlength="32" autocomplete="off" required>
       <button class="key key-small" id="presetSave" type="submit">Enregistrer</button>
       <button class="key key-small" id="presetCancel" type="button">Annuler</button>
     </form>
