@@ -2,15 +2,16 @@
 from __future__ import annotations
 
 import json
-import re
 import subprocess
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, urlparse
 
 import effects
+import library
 import presets
 import render
+from library import CONTENT_TYPES
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
@@ -20,8 +21,6 @@ HOST, PORT = "127.0.0.1", 8765
 ALLOWED_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 CSRF_HEADER = "X-Bass-Lab"
 MAX_UPLOAD = 300 * 1024 * 1024
-CONTENT_TYPES = {".wav": "audio/wav", ".mp3": "audio/mpeg", ".m4a": "audio/mp4",
-                 ".flac": "audio/flac", ".ogg": "audio/ogg", ".aac": "audio/aac"}
 STATIC_TYPES = {".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
                 ".woff2": "font/woff2"}
 FONT_CACHE = "public, max-age=31536000, immutable"
@@ -29,28 +28,9 @@ CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'
        "img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
 
 
-def list_songs() -> dict[str, dict]:
-    if not LIBRARY.is_dir():
-        return {}
-    return {
-        f.name: {"title": f.stem, "path": f}
-        for f in sorted(LIBRARY.iterdir(), key=lambda p: p.name.lower())
-        if f.is_file() and f.suffix.lower() in CONTENT_TYPES
-    }
-
-
 def static_files() -> dict[str, Path]:
     return {"/" + f.relative_to(WEB).as_posix(): f
             for f in WEB.rglob("*") if f.is_file() and f.suffix in STATIC_TYPES}
-
-
-def safe_filename(raw: str) -> str | None:
-    name = Path(unquote(raw)).name
-    stem, ext = Path(name).stem, Path(name).suffix.lower()
-    stem = re.sub(r"[^\w\- .()\[\]&']", "_", stem).strip(" .")
-    if not stem or ext not in CONTENT_TYPES:
-        return None
-    return f"{stem}{ext}"
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -90,8 +70,10 @@ class Handler(BaseHTTPRequestHandler):
         elif url.path in (statics := static_files()):
             f = statics[url.path]
             self._send(200, f.read_bytes(), STATIC_TYPES[f.suffix], FONT_CACHE if f.suffix == ".woff2" else "no-store")
-        elif url.path == "/api/songs":
-            self._ok([{"id": k, "title": v["title"]} for k, v in list_songs().items()])
+        elif url.path == "/api/library":
+            songs = library.list_songs(LIBRARY).items()
+            self._ok({"folders": library.list_folders(LIBRARY),
+                      "songs": [{"id": k, "title": v["title"], "folder": v["folder"]} for k, v in songs]})
         elif url.path == "/api/levels":
             self._ok(effects.level_table())
         elif url.path == "/api/presets":
@@ -100,7 +82,7 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as exc:
                 self._error(500, str(exc))
         elif url.path == "/api/audio":
-            song = list_songs().get(query.get("id", [""])[0])
+            song = library.list_songs(LIBRARY).get(query.get("id", [""])[0])
             if not song:
                 return self._error(404, "Son inconnu")
             path: Path = song["path"]
@@ -129,7 +111,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(413, "Corps vide ou trop gros (max 300 Mo)")
         body = self.rfile.read(length)
         if url.path == "/api/upload":
-            return self._upload(parse_qs(url.query).get("filename", [""])[0], body)
+            query = parse_qs(url.query)
+            return self._upload(query.get("filename", [""])[0], query.get("folder", [library.ROOT_FOLDER])[0], body)
+        if url.path == "/api/folders":
+            return self._create_folder(body)
+        if url.path == "/api/songs/move":
+            return self._move_songs(body)
         if url.path == "/api/export":
             return self._export(body)
         if url.path in ("/api/presets/save", "/api/presets/delete"):
@@ -138,13 +125,40 @@ class Handler(BaseHTTPRequestHandler):
             return self._record(body)
         self._error(404, "Introuvable")
 
-    def _upload(self, raw_name: str, body: bytes) -> None:
-        name = safe_filename(raw_name)
+    def _upload(self, raw_name: str, folder: str, body: bytes) -> None:
+        name = library.safe_filename(raw_name)
         if not name:
             return self._error(400, f"Format non supporté ({', '.join(sorted(CONTENT_TYPES))})")
         LIBRARY.mkdir(parents=True, exist_ok=True)
-        (LIBRARY / name).write_bytes(body)
-        self._ok({"id": name})
+        try:
+            path = library.folder_path(LIBRARY, folder) / name
+        except KeyError:
+            return self._error(400, "Dossier inconnu")
+        path.write_bytes(body)
+        self._ok({"id": path.relative_to(LIBRARY).as_posix()})
+
+    def _create_folder(self, body: bytes) -> None:
+        try:
+            name = library.create_folder(LIBRARY, json.loads(body)["name"])
+        except (ValueError, KeyError, TypeError) as exc:
+            return self._error(400, str(exc))
+        except OSError as exc:
+            print(f"Création du dossier échouée : {exc}")
+            return self._error(500, "Création impossible (voir le terminal)")
+        self._ok({"name": name})
+
+    def _move_songs(self, body: bytes) -> None:
+        try:
+            req = json.loads(body)
+            moved = library.move_songs(LIBRARY, [str(song_id) for song_id in req["ids"]], req["folder"])
+        except FileExistsError as exc:
+            return self._error(409, f"« {exc} » est déjà dans ce dossier")
+        except (ValueError, KeyError, TypeError) as exc:
+            return self._error(400, f"son ou dossier inconnu : {exc}")
+        except OSError as exc:
+            print(f"Déplacement échoué : {exc}")
+            return self._error(500, "Déplacement impossible (voir le terminal)")
+        self._ok({"moved": moved})
 
     def _change_presets(self, action: str, body: bytes) -> None:
         try:
@@ -165,7 +179,7 @@ class Handler(BaseHTTPRequestHandler):
     def _export(self, body: bytes) -> None:
         try:
             req = json.loads(body)
-            song = list_songs().get(str(req["id"]))
+            song = library.list_songs(LIBRARY).get(str(req["id"]))
             settings = presets.parse(req)
         except (ValueError, KeyError, TypeError) as exc:
             return self._error(400, f"Requête invalide : {exc}")
