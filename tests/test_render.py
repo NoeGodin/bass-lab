@@ -3,6 +3,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -32,6 +33,19 @@ class RenderTest(unittest.TestCase):
         out = render.render(self.source, settings, self.tmp / "out.mp3")
         _, duration = render.probe(out)
         self.assertAlmostEqual(duration, 4 / 1.25, delta=0.1)
+
+    def test_recording_encodes_to_mp3_with_same_duration(self):
+        out = render.encode_recording(self.source.read_bytes(), self.tmp / "mix.mp3")
+        _, duration = render.probe(out)
+        self.assertAlmostEqual(duration, 4, delta=0.1)
+
+    def test_recording_rejects_non_wav(self):
+        with self.assertRaises(subprocess.CalledProcessError):
+            render.encode_recording(b"not audio", self.tmp / "bad.mp3")
+
+    def test_recording_output_is_timestamped(self):
+        out = render.recording_output(datetime(2026, 12, 17, 9, 5, 3))
+        self.assertEqual(out.name, "mix_20261217-090503.mp3")
 
     def test_neutral_settings_render(self):
         out = render.render(self.source, Settings(), self.tmp / "neutral.mp3")

@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
 
 import effects
@@ -46,6 +47,21 @@ def render(source: Path, settings: Settings, output: Path | None = None) -> Path
          "-filter_complex", graph, "-map", "[out]",
          "-c:a", "libmp3lame", "-b:a", MP3_BITRATE, str(output)],
         check=True, capture_output=True, text=True,
+    )
+    return output
+
+
+def recording_output(now: datetime | None = None) -> Path:
+    return EXPORTS_DIR / f"mix_{(now or datetime.now()):%Y%m%d-%H%M%S}.mp3"
+
+
+def encode_recording(wav: bytes, output: Path | None = None) -> Path:
+    output = output or recording_output()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "wav", "-i", "pipe:0",
+         "-c:a", "libmp3lame", "-b:a", MP3_BITRATE, str(output)],
+        input=wav, check=True, capture_output=True,
     )
     return output
 
