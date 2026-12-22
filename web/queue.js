@@ -17,6 +17,7 @@ export class Queue {
 
   next(ids, current, shuffle) {
     if (current !== null) this.history = [...this.history, current];
+    if (!ids.length) return current;
     if (!shuffle) return ids[(ids.indexOf(current) + 1) % ids.length];
     const others = ids.filter((id) => id !== current);
     if (!others.length) return current;
@@ -27,7 +28,8 @@ export class Queue {
   }
 
   previous(ids, current, shuffle) {
-    if (!shuffle) return ids[(ids.indexOf(current) - 1 + ids.length) % ids.length];
+    if (!ids.length) return current;
+    if (!shuffle) return ids.at(Math.max(ids.indexOf(current), 0) - 1);
     const known = this.history.filter((id) => ids.includes(id));
     this.history = known.slice(0, -1);
     return known.at(-1) ?? current;

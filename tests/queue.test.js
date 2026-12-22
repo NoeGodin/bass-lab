@@ -52,3 +52,12 @@ test("un seul son se répète, un son supprimé est ignoré", () => {
   q.upcoming = ["parti", "b"];
   assert.equal(q.next(IDS, "a", true), "b");
 });
+
+test("son en cours hors des dossiers choisis : on entre dans la sélection", () => {
+  const q = new Queue();
+  assert.equal(q.next(IDS, "ailleurs", false), "a");
+  assert.equal(q.previous(IDS, "ailleurs", false), "d");
+  assert.ok(IDS.includes(q.next(IDS, "ailleurs", true)));
+  assert.equal(q.next([], "ailleurs", false), "ailleurs");
+  assert.equal(q.previous([], "ailleurs", false), "ailleurs");
+});
