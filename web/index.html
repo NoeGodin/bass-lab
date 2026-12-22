@@ -3,82 +3,96 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#303135">
 <title>Bass Lab</title>
 <link rel="icon" href="data:,">
 <link rel="preload" href="/fonts/barlow-condensed-700.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/console.css">
-<script src="/console.js" defer></script>
+<link rel="stylesheet" href="/controls.css">
+<script src="/console.js" type="module"></script>
 </head>
 <body>
 <svg class="sprite" aria-hidden="true">
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></symbol>
   <symbol id="i-pause" viewBox="0 0 24 24"><path d="M6 4.5h4.5v15H6zM13.5 4.5H18v15h-4.5z"/></symbol>
   <symbol id="i-stop" viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M5 5v14l10-7zM16 5h3v14h-3z"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M19 5v14L9 12zM5 5h3v14H5z"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M10.5 4.5h3v6h6v3h-6v6h-3v-6h-6v-3h6z"/></symbol>
 </svg>
 
-<main class="rack">
-  <div class="faceplate">
-    <span class="screw tl" aria-hidden="true"></span><span class="screw tr" aria-hidden="true"></span>
-    <span class="screw bl" aria-hidden="true"></span><span class="screw br" aria-hidden="true"></span>
+<main class="faceplate">
+  <header class="brand">
+    <span class="power" id="power" aria-hidden="true"></span>
+    <h1>Bass Lab</h1>
+  </header>
 
-    <header class="brand">
-      <span class="power" id="power" aria-hidden="true"></span>
-      <h1>Bass Lab</h1>
-      <span class="model">BL-20</span>
+  <section class="library" aria-labelledby="libraryLabel">
+    <div class="library-head">
+      <h2 class="engrave" id="libraryLabel">Sons</h2>
+      <button class="key key-small" id="addBtn" type="button"><svg aria-hidden="true"><use href="#i-plus"/></svg>Ajouter</button>
+      <input id="file" type="file" accept=".wav,.mp3,.m4a,.flac,.ogg,.aac,audio/*" hidden>
+    </div>
+    <ol class="songs" id="songs"></ol>
+  </section>
 
-      <div class="max-unit">
-        <span class="engrave" id="maxLabel">Max</span>
-        <div class="guard" id="guard" data-open="false">
-          <button class="toggle" id="maxSwitch" type="button" role="switch" aria-checked="false"
-                  aria-labelledby="maxLabel" disabled><span class="lever"></span></button>
-          <button class="cover" id="maxCover" type="button" aria-expanded="false" aria-controls="maxSwitch"
-                  aria-label="Capot du mode Max"></button>
-        </div>
-        <span class="lamp" id="maxLamp" aria-hidden="true"></span>
-      </div>
-    </header>
-
-    <section class="lcd" aria-label="Afficheur">
+  <section class="display" aria-label="Afficheur">
+    <div class="lcd">
       <p class="lcd-title" id="lcdTitle">—</p>
       <p class="lcd-row">
         <span id="time">0:00 / 0:00</span>
         <span id="lcdSpeed">×1</span>
-        <span id="pitch">+0.0 ST</span>
+        <span id="lcdPitch">+0.0 ST</span>
       </p>
       <p class="lcd-status" id="status" role="status"></p>
-    </section>
+    </div>
+    <div class="meters" aria-hidden="true">
+      <div class="vu-face"><svg id="vuLeft" viewBox="0 0 200 118"></svg><span class="vu-mark">G</span></div>
+      <div class="vu-face"><svg id="vuRight" viewBox="0 0 200 118"></svg><span class="vu-mark">D</span>
+        <span class="peak"><span class="led" id="peakLed"></span>Peak</span></div>
+    </div>
+  </section>
 
-    <section class="vu" aria-label="VU-mètre">
-      <div class="vu-face">
-        <svg id="vuSvg" viewBox="0 0 200 118" aria-hidden="true"></svg>
-        <span class="vu-mark">VU</span>
+  <section class="deck" aria-label="Lecture">
+    <div class="transport">
+      <button class="key" id="prev" type="button" aria-label="Son précédent" disabled><svg aria-hidden="true"><use href="#i-prev"/></svg></button>
+      <button class="key key-play" id="play" type="button" aria-label="Lecture" disabled>
+        <svg aria-hidden="true"><use href="#i-play" id="playIcon"/></svg><span class="key-led" aria-hidden="true"></span>
+      </button>
+      <button class="key" id="stop" type="button" aria-label="Stop" disabled><svg aria-hidden="true"><use href="#i-stop"/></svg></button>
+      <button class="key" id="next" type="button" aria-label="Son suivant" disabled><svg aria-hidden="true"><use href="#i-next"/></svg></button>
+    </div>
+    <input class="tape" id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Position" disabled>
+    <div class="modes">
+      <div class="mode" id="shuffle">
+        <span class="switch"><canvas aria-hidden="true"></canvas><button type="button" role="switch" aria-checked="false" aria-labelledby="shuffleLabel"></button></span>
+        <span class="engrave mode-legend"><span class="lamp" aria-hidden="true"></span><span id="shuffleLabel">Shuffle</span></span>
       </div>
-      <span class="peak"><span class="led" id="peakLed"></span><span class="engrave">Peak</span></span>
-    </section>
-
-    <section class="monitor" aria-label="Volume d'écoute">
-      <span class="engrave" id="volumeLabel">Volume</span>
-      <input class="fader" id="volume" type="range" min="0" max="100" step="1" value="80" aria-labelledby="volumeLabel">
-      <output class="led-window" id="volumeVal" for="volume">80</output>
-    </section>
-
-    <section class="deck" aria-label="Lecture">
-      <div class="source">
-        <select id="song" aria-label="Son"></select>
-        <button class="key" id="addBtn" type="button" aria-label="Ajouter un son"><svg><use href="#i-plus"/></svg></button>
-        <input id="file" type="file" accept=".wav,.mp3,.m4a,.flac,.ogg,.aac,audio/*" hidden>
+      <div class="mode" id="loop">
+        <span class="switch"><canvas aria-hidden="true"></canvas><button type="button" role="switch" aria-checked="false" aria-labelledby="loopLabel"></button></span>
+        <span class="engrave mode-legend"><span class="lamp" aria-hidden="true"></span><span id="loopLabel">Boucle</span></span>
       </div>
-      <div class="transport">
-        <button class="key key-play" id="play" type="button" aria-label="Lecture" disabled>
-          <svg><use href="#i-play" id="playIcon"/></svg><span class="key-led" aria-hidden="true"></span>
-        </button>
-        <button class="key" id="stop" type="button" aria-label="Stop" disabled><svg><use href="#i-stop"/></svg></button>
-        <input class="tape" id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Position" disabled>
-      </div>
-    </section>
+    </div>
+  </section>
 
-    <section class="channels" aria-label="Effets">
+  <section class="presets" aria-labelledby="presetsLabel">
+    <h2 class="engrave" id="presetsLabel">Presets</h2>
+    <div class="preset-keys" id="presetKeys"></div>
+    <div class="preset-actions" id="presetActions">
+      <button class="key key-small" id="presetDelete" type="button" disabled>Supprimer</button>
+      <button class="key key-small" id="presetNew" type="button"><svg aria-hidden="true"><use href="#i-plus"/></svg>Nouveau preset</button>
+    </div>
+    <form class="preset-form" id="presetForm" hidden>
+      <label class="engrave" for="presetName">Nom du preset</label>
+      <input id="presetName" type="text" maxlength="32" autocomplete="off" required>
+      <button class="key key-small" id="presetSave" type="submit">Enregistrer</button>
+      <button class="key key-small" id="presetCancel" type="button">Annuler</button>
+    </form>
+    <p class="preset-note" id="presetNote" role="status"></p>
+  </section>
+
+  <section class="channels" aria-label="Effets">
+    <div class="mains">
       <div class="channel">
         <span class="engrave" id="speedLabel">Vitesse</span>
         <div class="knob" id="speed" role="slider" tabindex="0" aria-labelledby="speedLabel">
@@ -86,7 +100,6 @@
           <div class="cap"><span class="index"></span></div><span class="shine" aria-hidden="true"></span>
         </div>
         <output class="led-window" id="speedVal">×1</output>
-        <button class="key key-small" id="resetSpeed" type="button">Défaut</button>
       </div>
       <div class="channel">
         <span class="engrave" id="bassLabel">Bass</span>
@@ -112,15 +125,31 @@
         </div>
         <output class="led-window" id="muffleVal">0</output>
       </div>
-    </section>
+    </div>
+  </section>
 
-    <section class="rec" aria-label="Export">
-      <button class="rec-button" id="export" type="button" aria-labelledby="recLabel" disabled>
+  <aside class="master" aria-label="Sortie">
+    <div class="max-unit" id="max">
+      <span class="switch switch-guarded">
+        <canvas aria-hidden="true"></canvas>
+        <button type="button" role="switch" aria-checked="false" aria-labelledby="maxLabel" disabled></button>
+        <button class="cover" type="button" aria-expanded="false" aria-label="Capot du mode Max"></button>
+      </span>
+      <span class="max-legend"><span class="lamp" id="maxLamp" aria-hidden="true"></span><span class="engrave" id="maxLabel">Max</span></span>
+    </div>
+    <div class="monitor">
+      <span class="engrave" id="volumeLabel">Volume</span>
+      <input class="fader" id="volume" type="range" min="0" max="100" step="1" value="80" aria-labelledby="volumeLabel">
+      <output class="led-window" id="volumeVal" for="volume">80</output>
+    </div>
+    <div class="recorder">
+      <button class="rec-button" id="record" type="button" aria-pressed="false" aria-labelledby="recLabel" disabled>
         <span class="rec-ring" aria-hidden="true"></span>
       </button>
-      <span class="engrave" id="recLabel">Export MP3</span>
-    </section>
-  </div>
+      <span class="engrave" id="recLabel">Rec</span>
+      <button class="key key-small" id="export" type="button" disabled>Export MP3</button>
+    </div>
+  </aside>
 </main>
 </body>
 </html>
