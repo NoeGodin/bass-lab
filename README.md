@@ -33,13 +33,22 @@ python3 render.py "library/Mon son.wav" --speed 1.25 --bass 5 --reverb 3 --muffl
 | Muffle | 0 à 10 | 0 à 20 | Étagère de basses + double passe-bas, de 20 kHz à 250 Hz (60 Hz en mode Max) |
 
 0 = effet coupé. Le mode Max s'active dans l'interface (soulever le capot rouge, puis basculer
-l'interrupteur) ; en ligne de commande, les niveaux 11-20 sont toujours acceptés.
+le levier ; refermer le capot le coupe) ; en ligne de commande, les niveaux 11-20 sont toujours acceptés.
 
 ## Interface
 
 - Potentiomètres : glisser verticalement (Maj = réglage fin), molette, flèches / Page ↑↓ / Début / Fin,
   double-clic = valeur par défaut.
 - Volume : écoute seulement, n'affecte pas l'export.
+- Rec : un appui démarre l'enregistrement de la sortie (après effets, avant le volume), un second l'arrête et exporte `exports/mix_<date>.mp3`. Changer de son ou de réglage pendant l'enregistrement est capturé. Durée max 25 min.
+- Export MP3 : rendu hors ligne de la chanson entière avec les réglages actuels.
+- Sons : cliquer dans la liste lance la lecture. À la fin d'un son, le suivant démarre.
+  Shuffle : ordre aléatoire, chaque son passe une fois par tour. Boucle : le son en cours se répète
+  (prioritaire sur Shuffle).
+- Presets : une touche rappelle tous les effets. « Nouveau preset » enregistre les réglages actuels
+  (un nom déjà pris remplace le preset). Stockés dans `library/effect_presets.json`, 64 maximum.
+  Un preset au-delà des plages standard active le mode Max.
+- Changer de son garde les réglages ; la lecture continue si elle était lancée.
 - VU-mètre et voyant Peak : niveau du son rendu.
 
 Les paramètres de chaque niveau sont définis une seule fois dans `effects.py` ;
@@ -49,4 +58,5 @@ l'interface les récupère via `/api/levels`, l'aperçu et l'export sont donc id
 
 ```bash
 python3 -m unittest discover -s tests -v
+node --test tests/*.test.js
 ```
