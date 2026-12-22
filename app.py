@@ -9,13 +9,13 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 import effects
+import presets
 import render
-from effects import Settings
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
 LIBRARY = ROOT / "library"
-PRESETS = LIBRARY / "presets.json"
+PRESETS = LIBRARY / "effect_presets.json"
 HOST, PORT = "127.0.0.1", 8765
 ALLOWED_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 CSRF_HEADER = "X-Bass-Lab"
@@ -29,30 +29,11 @@ CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'
        "img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
 
 
-def load_presets() -> dict:
-    if not PRESETS.is_file():
-        return {}
-    try:
-        data = json.loads(PRESETS.read_text())
-        return data if isinstance(data, dict) else {}
-    except (OSError, ValueError) as exc:
-        print(f"presets.json ignoré : {exc}")
-        return {}
-
-
-def default_speed(preset: object) -> float:
-    try:
-        return Settings(speed=float(preset["speed"])).speed
-    except (TypeError, KeyError, ValueError):
-        return 1.0
-
-
 def list_songs() -> dict[str, dict]:
     if not LIBRARY.is_dir():
         return {}
-    presets = load_presets()
     return {
-        f.name: {"title": f.stem, "speed": default_speed(presets.get(f.name)), "path": f}
+        f.name: {"title": f.stem, "path": f}
         for f in sorted(LIBRARY.iterdir(), key=lambda p: p.name.lower())
         if f.is_file() and f.suffix.lower() in CONTENT_TYPES
     }
@@ -70,11 +51,6 @@ def safe_filename(raw: str) -> str | None:
     if not stem or ext not in CONTENT_TYPES:
         return None
     return f"{stem}{ext}"
-
-
-def parse_settings(req: dict) -> Settings:
-    return Settings(speed=round(float(req["speed"]), 3), bass=int(req["bass"]),
-                    reverb=int(req["reverb"]), muffle=int(req["muffle"]))
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -115,9 +91,14 @@ class Handler(BaseHTTPRequestHandler):
             f = statics[url.path]
             self._send(200, f.read_bytes(), STATIC_TYPES[f.suffix], FONT_CACHE if f.suffix == ".woff2" else "no-store")
         elif url.path == "/api/songs":
-            self._ok([{"id": k, "title": v["title"], "speed": v["speed"]} for k, v in list_songs().items()])
+            self._ok([{"id": k, "title": v["title"]} for k, v in list_songs().items()])
         elif url.path == "/api/levels":
             self._ok(effects.level_table())
+        elif url.path == "/api/presets":
+            try:
+                self._ok(presets.as_list(presets.load(PRESETS)))
+            except ValueError as exc:
+                self._error(500, str(exc))
         elif url.path == "/api/audio":
             song = list_songs().get(query.get("id", [""])[0])
             if not song:
@@ -151,6 +132,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._upload(parse_qs(url.query).get("filename", [""])[0], body)
         if url.path == "/api/export":
             return self._export(body)
+        if url.path in ("/api/presets/save", "/api/presets/delete"):
+            return self._change_presets(url.path.rsplit("/", 1)[1], body)
+        if url.path == "/api/record":
+            return self._record(body)
         self._error(404, "Introuvable")
 
     def _upload(self, raw_name: str, body: bytes) -> None:
@@ -161,11 +146,27 @@ class Handler(BaseHTTPRequestHandler):
         (LIBRARY / name).write_bytes(body)
         self._ok({"id": name})
 
+    def _change_presets(self, action: str, body: bytes) -> None:
+        try:
+            req = json.loads(body)
+            if action == "save":
+                changed = presets.save(PRESETS, req["name"], presets.parse(req))
+            else:
+                changed = presets.delete(PRESETS, req["name"])
+        except KeyError as exc:
+            return self._error(404 if action == "delete" else 400, f"Introuvable : {exc}")
+        except (ValueError, TypeError, OverflowError) as exc:
+            return self._error(400, str(exc))
+        except OSError as exc:
+            print(f"Écriture des presets échouée : {exc}")
+            return self._error(500, "Écriture impossible (voir le terminal)")
+        self._ok(presets.as_list(changed))
+
     def _export(self, body: bytes) -> None:
         try:
             req = json.loads(body)
             song = list_songs().get(str(req["id"]))
-            settings = parse_settings(req)
+            settings = presets.parse(req)
         except (ValueError, KeyError, TypeError) as exc:
             return self._error(400, f"Requête invalide : {exc}")
         if not song:
@@ -177,8 +178,18 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(500, "Export échoué (voir le terminal)")
         self._ok({"file": str(out.relative_to(ROOT))})
 
+    def _record(self, body: bytes) -> None:
+        if body[:4] != b"RIFF" or body[8:12] != b"WAVE":
+            return self._error(400, "WAV attendu")
+        try:
+            out = render.encode_recording(body)
+        except subprocess.CalledProcessError as exc:
+            print(f"Export du mix échoué : {exc.stderr.decode(errors='replace')}")
+            return self._error(500, "Export échoué (voir le terminal)")
+        self._ok({"file": str(out.relative_to(ROOT))})
+
     def log_message(self, fmt: str, *args: object) -> None:
-        if args and "/api/export" in str(args[0]):
+        if args and ("/api/export" in str(args[0]) or "/api/record" in str(args[0])):
             super().log_message(fmt, *args)
 
 
