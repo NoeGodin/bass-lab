@@ -42,6 +42,9 @@ le levier ; refermer le capot le coupe) ; en ligne de commande, les niveaux 11-2
 - Volume : écoute seulement, n'affecte pas l'export.
 - Rec : un appui démarre l'enregistrement de la sortie (après effets, avant le volume), un second l'arrête et exporte `exports/mix_<date>.mp3`. Changer de son ou de réglage pendant l'enregistrement est capturé. Durée max 25 min.
 - Export MP3 : rendu hors ligne de la chanson entière avec les réglages actuels.
+- Dossiers : chaque dossier de `library/` est une playlist. Un clic l'active ou le coupe, plusieurs peuvent être
+  actifs ensemble, « Tout » lit la bibliothèque entière. « Ranger » : cocher des sons, puis choisir le dossier
+  (ou glisser un son dessus). Un ajout va dans le dossier actif s'il est seul, sinon à la racine.
 - Sons : cliquer dans la liste lance la lecture. À la fin d'un son, le suivant démarre.
   Shuffle : ordre aléatoire, chaque son passe une fois par tour. Boucle : le son en cours se répète
   (prioritaire sur Shuffle).
