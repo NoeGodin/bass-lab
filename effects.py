@@ -4,7 +4,7 @@ import math
 import random
 import struct
 import wave
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from pathlib import Path
 
 LEVEL_MIN = 0
@@ -44,6 +44,11 @@ class Settings:
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int) or not LEVEL_MIN <= value <= LEVEL_MAX:
                 raise ValueError(f"{name} doit être un entier entre {LEVEL_MIN} et {LEVEL_MAX}")
+
+
+def parse_settings(req: dict) -> Settings:
+    """Ne garde que les réglages connus."""
+    return Settings(**{f.name: req[f.name] for f in fields(Settings) if f.name in req})
 
 
 def _beyond(level: int) -> int:

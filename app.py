@@ -9,14 +9,12 @@ from urllib.parse import parse_qs, urlparse
 
 import effects
 import library
-import presets
 import render
 from library import CONTENT_TYPES
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
 LIBRARY = ROOT / "library"
-PRESETS = LIBRARY / "effect_presets.json"
 HOST, PORT = "127.0.0.1", 8765
 ALLOWED_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 CSRF_HEADER = "X-Bass-Lab"
@@ -76,11 +74,6 @@ class Handler(BaseHTTPRequestHandler):
                       "songs": [{"id": k, "title": v["title"], "folder": v["folder"]} for k, v in songs]})
         elif url.path == "/api/levels":
             self._ok(effects.level_table())
-        elif url.path == "/api/presets":
-            try:
-                self._ok(presets.as_list(presets.load(PRESETS)))
-            except ValueError as exc:
-                self._error(500, str(exc))
         elif url.path == "/api/audio":
             song = library.list_songs(LIBRARY).get(query.get("id", [""])[0])
             if not song:
@@ -119,8 +112,6 @@ class Handler(BaseHTTPRequestHandler):
             return self._move_songs(body)
         if url.path == "/api/export":
             return self._export(body)
-        if url.path in ("/api/presets/save", "/api/presets/delete"):
-            return self._change_presets(url.path.rsplit("/", 1)[1], body)
         if url.path == "/api/record":
             return self._record(body)
         self._error(404, "Introuvable")
@@ -161,27 +152,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(500, "Déplacement impossible (voir le terminal)")
         self._ok({"moved": moved, "skipped": skipped})
 
-    def _change_presets(self, action: str, body: bytes) -> None:
-        try:
-            req = json.loads(body)
-            if action == "save":
-                changed = presets.save(PRESETS, req["name"], presets.parse(req))
-            else:
-                changed = presets.delete(PRESETS, req["name"])
-        except KeyError as exc:
-            return self._error(404 if action == "delete" else 400, f"Introuvable : {exc}")
-        except (ValueError, TypeError, OverflowError) as exc:
-            return self._error(400, str(exc))
-        except OSError as exc:
-            print(f"Écriture des presets échouée : {exc}")
-            return self._error(500, "Écriture impossible (voir le terminal)")
-        self._ok(presets.as_list(changed))
-
     def _export(self, body: bytes) -> None:
         try:
             req = json.loads(body)
             song = library.list_songs(LIBRARY).get(str(req["id"]))
-            settings = presets.parse(req)
+            settings = effects.parse_settings(req)
         except (ValueError, KeyError, TypeError) as exc:
             return self._error(400, f"Requête invalide : {exc}")
         if not song:

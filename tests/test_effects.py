@@ -15,6 +15,11 @@ class SettingsTest(unittest.TestCase):
         s = Settings()
         self.assertEqual((s.speed, s.bass, s.reverb, s.muffle), (1.0, 0, 0, 0))
 
+    def test_parse_keeps_known_settings_and_validates(self):
+        self.assertEqual(effects.parse_settings({"id": "x", "speed": 1.5, "bass": 3}), Settings(speed=1.5, bass=3))
+        with self.assertRaises(ValueError):
+            effects.parse_settings({"bass": 21})
+
     def test_rejects_out_of_range_speed(self):
         for speed in (0.24, 3.01):
             with self.assertRaises(ValueError):
