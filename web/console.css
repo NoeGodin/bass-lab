@@ -87,7 +87,7 @@ body {
 .library-head { flex: none; display: flex; align-items: center; gap: 8px; height: 38px; }
 .library-head h2 { margin-right: auto; white-space: nowrap; }
 .library-head .text-field { height: 34px; }
-#folderFile { width: 76px; justify-content: center; }
+#folderFile { width: 88px; justify-content: center; }
 #folderFile[aria-pressed="true"] { color: var(--led-green); }
 .folders { flex: none; height: 138px; }
 .songs {
@@ -136,9 +136,9 @@ body {
   background: radial-gradient(circle at 35% 30%, #fff0cf, var(--led-amber) 45%, #7d4f06);
   box-shadow: 0 0 9px 1px rgb(255 176 46 / 0.55);
 }
-.folders.is-filing .lamp { visibility: hidden; }
-.folders.is-filing button:not(:disabled), .folders button.is-target { background: rgb(95 224 122 / 0.12); color: var(--engrave); }
-.folders button:disabled { opacity: 0.4; cursor: default; }
+.folders.is-moving button:not(:disabled), .folders button.is-target { background: rgb(95 224 122 / 0.12); color: var(--engrave); }
+.folders button:disabled { cursor: default; }
+.folders button:disabled:not([aria-pressed="true"]) { opacity: 0.4; }
 .folder-name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .folder-count { font: 400 14px var(--font-readout); color: var(--engrave-dim); }
 .songs-empty { padding: 12px 10px; color: var(--engrave-dim); font-size: 17px; }

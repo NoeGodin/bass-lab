@@ -55,8 +55,11 @@ le levier ; refermer le capot le coupe) ; en ligne de commande, les niveaux 11-2
 - Rec : un appui démarre l'enregistrement de la sortie (après effets, avant le volume), un second l'arrête et exporte `exports/mix_<date>.mp3`. Changer de son ou de réglage pendant l'enregistrement est capturé. Durée max 25 min.
 - Export MP3 : rendu hors ligne de la chanson entière avec les réglages actuels.
 - Dossiers : chaque dossier de `library/` est une playlist. Un clic l'active ou le coupe, plusieurs peuvent être
-  actifs ensemble, « Tout » lit la bibliothèque entière. « Ranger » : cocher des sons, puis choisir le dossier
-  (ou glisser un son dessus). Un ajout va dans le dossier actif s'il est seul, sinon à la racine.
+  actifs ensemble, « Tout » lit la bibliothèque entière. Un ajout va dans le dossier actif s'il est seul, sinon à la racine.
+- Ranger : ouvre un seul dossier à la fois, sans changer ce qui est écouté. Rien de coché : un clic sur un dossier l'ouvre.
+  Des sons cochés : un clic sur un autre dossier les y déplace (ou les glisser dessus). « Terminer » pour sortir.
+- Doublons : un dossier n'a jamais deux sons du même titre (casse et format ignorés). Au déplacement ou à l'ajout,
+  le son en double est laissé de côté et signalé, les autres passent.
 - Sons : cliquer dans la liste lance la lecture. À la fin d'un son, le suivant démarre.
   Shuffle : ordre aléatoire, un son déjà entendu ne revient qu'une fois toute la sélection écoutée, même après
   un changement de dossier ou un passage hors Shuffle (recharger la page remet à zéro). Boucle : le son en cours

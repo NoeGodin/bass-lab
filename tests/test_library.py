@@ -37,20 +37,38 @@ class LibraryTest(unittest.TestCase):
                 library.create_folder(self.root, bad)
 
     def test_move_to_folder_and_back(self):
-        self.assertEqual(library.move_songs(self.root, ["A.mp3"], "Rap"), {"A.mp3": "Rap/A.mp3"})
+        self.assertEqual(library.move_songs(self.root, ["A.mp3"], "Rap"), ({"A.mp3": "Rap/A.mp3"}, []))
         self.assertEqual((self.root / "Rap/A.mp3").read_text(), "A.mp3")
-        self.assertEqual(library.move_songs(self.root, ["Rap/A.mp3"], ""), {"Rap/A.mp3": "A.mp3"})
+        self.assertEqual(library.move_songs(self.root, ["Rap/A.mp3"], ""), ({"Rap/A.mp3": "A.mp3"}, []))
 
-    def test_move_never_overwrites_and_is_all_or_nothing(self):
-        with self.assertRaises(FileExistsError):
-            library.move_songs(self.root, ["A.mp3", "b.wav"], "Rap")
-        self.assertTrue((self.root / "A.mp3").is_file())
+    def test_move_leaves_duplicates_in_place_and_moves_the_rest(self):
+        self.assertEqual(library.move_songs(self.root, ["A.mp3", "b.wav"], "Rap"), ({"A.mp3": "Rap/A.mp3"}, ["b"]))
+        self.assertEqual((self.root / "b.wav").read_text(), "b.wav")
         self.assertEqual((self.root / "Rap/b.wav").read_text(), "Rap/b.wav")
 
-    def test_move_same_name_from_two_folders_is_refused(self):
+    def test_move_same_title_from_two_folders_keeps_only_the_first(self):
         library.create_folder(self.root, "Mix")
+        moved, skipped = library.move_songs(self.root, ["b.wav", "Rap/b.wav"], "Mix")
+        self.assertEqual((moved, skipped), ({"b.wav": "Mix/b.wav"}, ["b"]))
+        self.assertTrue((self.root / "Rap/b.wav").is_file())
+
+    def test_same_title_is_a_duplicate_whatever_the_format_case_or_accents(self):
+        (self.root / "Rap/a.WAV").write_text("autre format")
+        self.assertEqual(library.move_songs(self.root, ["A.mp3"], "Rap"), ({}, ["A"]))
+        library.add_song(self.root, "", "\u00c9t\u00e9.mp3", b"x")
         with self.assertRaises(FileExistsError):
-            library.move_songs(self.root, ["b.wav", "Rap/b.wav"], "Mix")
+            library.add_song(self.root, "", "e\u0301te\u0301.wav", b"y")
+
+    def test_move_within_its_own_folder_changes_nothing(self):
+        self.assertEqual(library.move_songs(self.root, ["A.mp3"], ""), ({}, []))
+
+    def test_add_song_never_overwrites(self):
+        self.assertEqual(library.add_song(self.root, "Rap", "new.mp3", b"son"), "Rap/new.mp3")
+        with self.assertRaises(FileExistsError):
+            library.add_song(self.root, "Rap", "new.mp3", b"autre")
+        self.assertEqual((self.root / "Rap/new.mp3").read_bytes(), b"son")
+        with self.assertRaises(KeyError):
+            library.add_song(self.root, "../", "new.mp3", b"son")
 
     def test_move_rejects_unknown_song_or_folder(self):
         for ids, folder in ((["../secret.wav"], "Rap"), (["A.mp3"], "../"), (["A.mp3"], ".cache"), (["A.mp3"], None)):

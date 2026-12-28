@@ -186,7 +186,7 @@ const explain = (what, e) => setStatus(e.status === 404 ? "Serveur pas à jour :
 
 function showSongs() {
   const text = state.songs.length ? "Aucun son dans cette sélection." : "Aucun son. Ajoute un fichier audio pour commencer.";
-  songList.show(visibleSongs(), text);
+  songList.show(state.songs.filter((s) => folders.displays(s)), text);
 }
 
 /** Relit la bibliothèque sans toucher à la lecture en cours. */
@@ -205,10 +205,28 @@ function selectFolders() {
   selectSong(songs[0].id, { play: false });
 }
 
+const folderLabel = (folder) => folder || ROOT_LABEL;
+
+/** Le rangement montre un seul dossier à la fois ; ce qui est écouté ne change pas. */
 function setFiling(on) {
-  folders.setFiling(on);
+  folders.setFiling(on, state.current?.folder);
   songList.setChoosing(on);
-  setStatus(on ? "Coche, puis choisis le dossier" : "");
+  showSongs();
+  if (!on) setStatus("");
+}
+
+function showChosen(choosing, n) {
+  $("libraryLabel").textContent = choosing ? plural(n, "coché") : "Sons";
+  if (!choosing) return;
+  folders.setChosenCount(n);
+  setStatus(n ? "Choisis le dossier d'arrivée" : `« ${folderLabel(folders.source)} » : coche des sons`);
+}
+
+/** Bilan d'un ajout ou d'un déplacement, doublons compris. */
+function reportFiled(count, skipped, folder) {
+  const left = skipped.length === 1 ? `« ${skipped[0]} » y est déjà` : `${skipped.length} y sont déjà`;
+  const done = count ? `${plural(count, "son")} dans « ${folderLabel(folder)} »` : "";
+  setStatus([done, skipped.length ? left : ""].filter(Boolean).join(", ") || "Rien à déplacer", count ? "ok" : "err");
 }
 
 /** `ids` null : les sons cochés. */
@@ -216,14 +234,13 @@ async function fileSongs(ids, folder) {
   const songs = ids ?? [...songList.chosen];
   if (!songs.length) { setStatus("Coche d'abord des sons", "err"); return; }
   try {
-    const { moved } = await postJson("/api/songs/move", { ids: songs, folder });
+    const { moved, skipped = [] } = await postJson("/api/songs/move", { ids: songs, folder });
     queue.renamed(moved);
     const currentId = moved[state.current?.id] ?? state.current?.id;
     await refreshLibrary();
     state.current = state.songs.find((s) => s.id === currentId) ?? state.current;
     songList.mark(currentId);
-    if (folders.filing) setFiling(false);
-    setStatus(`${plural(songs.length, "son")} dans « ${folder || ROOT_LABEL} »`, "ok");
+    reportFiled(Object.keys(moved).length, skipped, folder);
   } catch (e) { explain("Rangement impossible", e); }
 }
 
@@ -240,11 +257,19 @@ async function upload(files) {
   const folder = folders.target;
   let last = null;
   let failure = null;
+  let added = 0;
+  const skipped = [];
   try {
     for (const [i, file] of files.entries()) {
       setStatus(`Envoi ${i + 1}/${files.length} : ${file.name}`);
       const query = new URLSearchParams({ filename: file.name, folder });
-      last = await api(`/api/upload?${query}`, { method: "POST", body: file });
+      try {
+        last = await api(`/api/upload?${query}`, { method: "POST", body: file });
+        added += 1;
+      } catch (e) {
+        if (e.status !== 409) throw e;
+        skipped.push(file.name);
+      }
     }
   } catch (e) { failure = e; }
   if (last) {
@@ -254,7 +279,7 @@ async function upload(files) {
     } catch (e) { failure ??= e; }
   }
   if (failure) explain("Ajout impossible", failure);
-  else setStatus(`${plural(files.length, "son")} dans « ${folder || ROOT_LABEL} »`, "ok");
+  else reportFiled(added, skipped, folder);
 }
 
 async function exportMp3() {
@@ -339,10 +364,8 @@ async function init() {
   player = new Player(ctx, chain.input, { onEnded: trackEnded, onState: showPlaying });
   recorder = new Recorder(ctx, chain.output, setStatus);
   meters = [new VuMeter($("vuLeft"), chain.nodes.left), new VuMeter($("vuRight"), chain.nodes.right)];
-  songList = new SongList({ onPick: pickSong, onChosen: (choosing, n) => {
-    $("libraryLabel").textContent = choosing ? plural(n, "coché") : "Sons";
-  } });
-  folders = new FolderList({ onSelect: selectFolders, onFile: fileSongs, onCreate: createFolder });
+  songList = new SongList({ onPick: pickSong, onChosen: showChosen });
+  folders = new FolderList({ onSelect: selectFolders, onBrowse: showSongs, onFile: fileSongs, onCreate: createFolder });
   folders.fileBtn.addEventListener("click", () => setFiling(!folders.filing));
   presets = new PresetBar({ read: readSettings, apply: applyPreset });
   createKnobs(state.levels.constants);

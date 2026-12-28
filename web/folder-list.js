@@ -14,8 +14,8 @@ function savedSelection() {
 
 /** Dossiers de la bibliothèque. On en écoute un, plusieurs, ou tout (aucun choisi). */
 export class FolderList {
-  constructor({ onSelect, onFile, onCreate }) {
-    Object.assign(this, { onSelect, onFile, onCreate });
+  constructor({ onSelect, onBrowse, onFile, onCreate }) {
+    Object.assign(this, { onSelect, onBrowse, onFile, onCreate });
     this.root = $("folders");
     this.form = $("folderForm");
     this.actions = $("folderActions");
@@ -23,7 +23,10 @@ export class FolderList {
     this.newBtn = $("folderNew");
     this.fileBtn = $("folderFile");
     this.selected = new Set(savedSelection());
+    /** Rangement : un seul dossier ouvert (`source`), sans toucher à la sélection écoutée. */
     this.filing = false;
+    this.source = ROOT;
+    this.chosenCount = 0;
     this.newBtn.addEventListener("click", () => { this.toggleForm(true); this.name.value = ""; this.name.focus(); });
     $("folderCancel").addEventListener("click", () => this.closeForm());
     this.form.addEventListener("keydown", (e) => { if (e.key === "Escape") this.closeForm(); });
@@ -34,12 +37,19 @@ export class FolderList {
   }
 
   /** Dossier où ranger un ajout : celui affiché s'il est seul, sinon la racine. */
-  get target() { return this.selected.size === 1 ? [...this.selected][0] : ROOT; }
+  get target() {
+    if (this.filing) return this.source;
+    return this.selected.size === 1 ? [...this.selected][0] : ROOT;
+  }
+
+  /** Sons à afficher ; ceux à écouter restent donnés par `includes`. */
+  displays(song) { return this.filing ? song.folder === this.source : this.includes(song); }
 
   includes(song) { return !this.selected.size || this.selected.has(song.folder); }
 
   show(folders, songs) {
     this.selected = new Set([...this.selected].filter((f) => f === ROOT || folders.includes(f)));
+    if (this.source !== ROOT && !folders.includes(this.source)) this.source = ROOT;
     const count = (folder) => songs.filter((s) => s.folder === folder).length;
     this.root.replaceChildren(
       this.row(null, "Tout", songs.length),
@@ -63,8 +73,9 @@ export class FolderList {
     button.folder = folder;
     button.append(part("lamp", ""), part("folder-name", label), part("folder-count", String(count)));
     button.addEventListener("click", () => {
-      if (this.filing) this.onFile(null, folder);
-      else this.toggle(folder);
+      if (!this.filing) this.toggle(folder);
+      else if (this.chosenCount) this.onFile(null, folder);
+      else this.browse(folder);
     });
     if (folder !== null) this.acceptDrop(button, folder);
     item.append(button);
@@ -95,19 +106,41 @@ export class FolderList {
     this.onSelect();
   }
 
-  setFiling(on) {
+  /** Ouvre le seul dossier choisi, sinon `fallback` (celui du son en cours). */
+  setFiling(on, fallback = ROOT) {
+    this.source = this.selected.size === 1 ? [...this.selected][0] : fallback;
     this.filing = on;
+    this.chosenCount = 0;
     this.fileBtn.setAttribute("aria-pressed", String(on));
-    this.root.classList.toggle("is-filing", on);
+    this.fileBtn.textContent = on ? "Terminer" : "Ranger";
     this.refresh();
   }
 
+  browse(folder) {
+    this.source = folder;
+    this.refresh();
+    this.onBrowse();
+  }
+
+  /** Dès qu'un son est coché, les autres dossiers deviennent des destinations. */
+  setChosenCount(n) {
+    this.chosenCount = n;
+    this.refresh();
+  }
+
+  isOn(folder) {
+    if (this.filing) return folder === this.source;
+    return folder === null ? !this.selected.size : this.selected.has(folder);
+  }
+
   refresh() {
+    const isMoving = this.filing && this.chosenCount > 0;
+    this.root.classList.toggle("is-moving", isMoving);
     for (const button of this.root.querySelectorAll("button")) {
       const { folder } = button;
-      const isOn = folder === null ? !this.selected.size : this.selected.has(folder);
+      const isOn = this.isOn(folder);
       button.setAttribute("aria-pressed", String(isOn));
-      button.disabled = this.filing && folder === null;
+      button.disabled = this.filing && (folder === null || (isMoving && isOn));
     }
   }
 

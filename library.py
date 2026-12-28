@@ -68,17 +68,46 @@ def create_folder(library: Path, raw_name: object) -> str:
     return name
 
 
-def move_songs(library: Path, ids: list[str], folder: object) -> dict[str, str]:
-    """Déplace tout ou rien ; n'écrase jamais un fichier. Renvoie {ancien identifiant: nouveau}."""
+def _title_key(title: str) -> str:
+    """Deux sons d'un même dossier sont en double si leurs titres sont égaux, casse et format mis à part."""
+    return unicodedata.normalize("NFC", title).casefold()
+
+
+def _titles_in(library: Path, folder: str) -> set[str]:
+    return {_title_key(song["title"]) for song in list_songs(library).values() if song["folder"] == folder}
+
+
+def add_song(library: Path, folder: str, filename: str, body: bytes) -> str:
+    """Enregistre un son et renvoie son identifiant ; refuse un titre déjà présent dans le dossier."""
+    library.mkdir(parents=True, exist_ok=True)
+    with _lock:
+        path = folder_path(library, folder) / filename
+        if _title_key(path.stem) in _titles_in(library, folder):
+            raise FileExistsError(path.stem)
+        path.write_bytes(body)
+    return path.relative_to(library).as_posix()
+
+
+def move_songs(library: Path, ids: list[str], folder: str) -> tuple[dict[str, str], list[str]]:
+    """Déplace des sons ; un titre déjà présent à l'arrivée reste où il est.
+
+    Renvoie ({ancien identifiant: nouveau}, [titres laissés en place]).
+    """
     with _lock:
         target = folder_path(library, folder)
         songs = list_songs(library)
-        sources = {song_id: songs[song_id]["path"] for song_id in ids}
-        moves = {song_id: (path, target / path.name) for song_id, path in sources.items() if path.parent != target}
-        names = [new.name.lower() for _, new in moves.values()]
-        clash = next((new.name for _, new in moves.values() if new.exists() or names.count(new.name.lower()) > 1), None)
-        if clash:
-            raise FileExistsError(clash)
-        for old, new in moves.values():
-            old.rename(new)
-    return {song_id: new.relative_to(library).as_posix() for song_id, (_, new) in moves.items()}
+        sources = [(song_id, songs[song_id]["path"]) for song_id in ids]
+        taken = _titles_in(library, folder)
+        moved: dict[str, str] = {}
+        skipped: list[str] = []
+        for song_id, path in sources:
+            if path.parent == target:
+                continue
+            key, new = _title_key(path.stem), target / path.name
+            if key in taken or new.exists():
+                skipped.append(path.stem)
+                continue
+            path.rename(new)
+            taken.add(key)
+            moved[song_id] = new.relative_to(library).as_posix()
+    return moved, skipped

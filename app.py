@@ -129,13 +129,16 @@ class Handler(BaseHTTPRequestHandler):
         name = library.safe_filename(raw_name)
         if not name:
             return self._error(400, f"Format non supporté ({', '.join(sorted(CONTENT_TYPES))})")
-        LIBRARY.mkdir(parents=True, exist_ok=True)
         try:
-            path = library.folder_path(LIBRARY, folder) / name
+            song_id = library.add_song(LIBRARY, folder, name, body)
         except KeyError:
             return self._error(400, "Dossier inconnu")
-        path.write_bytes(body)
-        self._ok({"id": path.relative_to(LIBRARY).as_posix()})
+        except FileExistsError as exc:
+            return self._error(409, f"« {exc} » est déjà dans ce dossier")
+        except OSError as exc:
+            print(f"Ajout échoué : {exc}")
+            return self._error(500, "Ajout impossible (voir le terminal)")
+        self._ok({"id": song_id})
 
     def _create_folder(self, body: bytes) -> None:
         try:
@@ -150,15 +153,13 @@ class Handler(BaseHTTPRequestHandler):
     def _move_songs(self, body: bytes) -> None:
         try:
             req = json.loads(body)
-            moved = library.move_songs(LIBRARY, [str(song_id) for song_id in req["ids"]], req["folder"])
-        except FileExistsError as exc:
-            return self._error(409, f"« {exc} » est déjà dans ce dossier")
+            moved, skipped = library.move_songs(LIBRARY, [str(song_id) for song_id in req["ids"]], req["folder"])
         except (ValueError, KeyError, TypeError) as exc:
             return self._error(400, f"son ou dossier inconnu : {exc}")
         except OSError as exc:
             print(f"Déplacement échoué : {exc}")
             return self._error(500, "Déplacement impossible (voir le terminal)")
-        self._ok({"moved": moved})
+        self._ok({"moved": moved, "skipped": skipped})
 
     def _change_presets(self, action: str, body: bytes) -> None:
         try:
