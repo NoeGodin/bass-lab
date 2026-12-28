@@ -46,8 +46,9 @@ le levier ; refermer le capot le coupe) ; en ligne de commande, les niveaux 11-2
   actifs ensemble, « Tout » lit la bibliothèque entière. « Ranger » : cocher des sons, puis choisir le dossier
   (ou glisser un son dessus). Un ajout va dans le dossier actif s'il est seul, sinon à la racine.
 - Sons : cliquer dans la liste lance la lecture. À la fin d'un son, le suivant démarre.
-  Shuffle : ordre aléatoire, chaque son passe une fois par tour. Boucle : le son en cours se répète
-  (prioritaire sur Shuffle).
+  Shuffle : ordre aléatoire, un son déjà entendu ne revient qu'une fois toute la sélection écoutée, même après
+  un changement de dossier ou un passage hors Shuffle (recharger la page remet à zéro). Boucle : le son en cours
+  se répète (prioritaire sur Shuffle).
 - Presets : une touche rappelle tous les effets. « Nouveau preset » enregistre les réglages actuels
   (un nom déjà pris remplace le preset). Stockés dans `library/effect_presets.json`, 64 maximum.
   Un preset au-delà des plages standard active le mode Max.

@@ -38,19 +38,44 @@ test("précédent en aléatoire remonte l'historique", () => {
 });
 
 test("un son choisi à la main ne ressort pas dans le tour", () => {
-  const q = new Queue(() => 0);
-  const second = q.next(IDS, "a", true);
-  const manual = IDS.find((id) => id !== "a" && id !== second);
-  q.picked(manual, second);
-  assert.notEqual(q.next(IDS, manual, true), manual);
-  assert.ok(!q.upcoming.includes(manual));
+  const q = new Queue();
+  q.markHeard("a");
+  q.picked("c", "a");
+  q.markHeard("c");
+  const second = q.next(IDS, "c", true);
+  const third = q.next(IDS, second, true);
+  assert.deepEqual([second, third].sort(), ["b", "d"]);
 });
 
-test("un seul son se répète, un son supprimé est ignoré", () => {
+test("un nouveau tour rejoue toute la sélection, son de fin de tour compris", () => {
   const q = new Queue();
-  assert.equal(q.next(["a"], "a", true), "a");
-  q.upcoming = ["parti", "b"];
-  assert.equal(q.next(IDS, "a", true), "b");
+  const order = ["a"];
+  for (let i = 0; i < 11; i++) order.push(q.next(IDS, order.at(-1), true));
+  for (const start of [0, 4, 8]) assert.deepEqual(order.slice(start, start + 4).sort(), IDS);
+});
+
+test("changer de sélection ou couper l'aléatoire n'oublie pas les sons entendus", () => {
+  const q = new Queue();
+  assert.equal(q.next(["a", "b"], "a", true), "b");
+  assert.equal(q.next(IDS, "b", false), "c");
+  assert.equal(q.next(IDS, "c", true), "d");
+});
+
+test("un son ajouté en cours de tour passe avant le tour suivant", () => {
+  const q = new Queue();
+  assert.equal(q.next(["a", "b"], "a", true), "b");
+  assert.equal(q.next(["a", "b", "neuf"], "b", true), "neuf");
+});
+
+test("un son rangé dans un dossier reste entendu", () => {
+  const q = new Queue();
+  q.markHeard("a");
+  q.renamed({ a: "bass/a" });
+  assert.equal(q.next(["bass/a", "b", "c"], "b", true), "c");
+});
+
+test("un seul son se répète", () => {
+  assert.equal(new Queue().next(["a"], "a", true), "a");
 });
 
 test("son en cours hors des dossiers choisis : on entre dans la sélection", () => {

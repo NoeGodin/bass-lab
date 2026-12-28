@@ -108,6 +108,7 @@ function createKnobs(c) {
 }
 
 function showPlaying(playing) {
+  if (playing) queue.markHeard(state.current.id);
   document.body.classList.toggle("is-playing", playing);
   ui.playIcon.setAttribute("href", playing ? "#i-pause" : "#i-play");
   ui.play.setAttribute("aria-label", playing ? "Pause" : "Lecture");
@@ -198,7 +199,6 @@ async function refreshLibrary() {
 
 /** À l'arrêt, le lecteur se place sur le premier son des dossiers choisis. */
 function selectFolders() {
-  queue.reset();
   showSongs();
   const songs = visibleSongs();
   if (player.playing || state.playWhenReady || !songs.length || songs.some((s) => s.id === state.current?.id)) return;
@@ -217,6 +217,7 @@ async function fileSongs(ids, folder) {
   if (!songs.length) { setStatus("Coche d'abord des sons", "err"); return; }
   try {
     const { moved } = await postJson("/api/songs/move", { ids: songs, folder });
+    queue.renamed(moved);
     const currentId = moved[state.current?.id] ?? state.current?.id;
     await refreshLibrary();
     state.current = state.songs.find((s) => s.id === currentId) ?? state.current;
@@ -310,7 +311,7 @@ function createSwitches() {
   const remember = (key) => (on) => localStorage.setItem(key, on ? "1" : "0");
   switches = {
     max: new LeverSwitch($("max"), applyMaxMode),
-    shuffle: new LeverSwitch($("shuffle"), (on) => { queue.reset(); remember(STORE.shuffle)(on); }),
+    shuffle: new LeverSwitch($("shuffle"), remember(STORE.shuffle)),
     loop: new LeverSwitch($("loop"), remember(STORE.loop)),
   };
 }
