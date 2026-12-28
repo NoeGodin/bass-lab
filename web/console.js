@@ -8,10 +8,11 @@ import { Player } from "./player.js";
 import { PresetBar } from "./preset-bar.js";
 import { Queue } from "./queue.js";
 import { Recorder } from "./recorder.js";
+import { NO_RHYTHM } from "./rhythm.js";
 import { SongList } from "./song-list.js";
 import { VuMeter } from "./vu.js";
 
-const STORE = { volume: "bass-lab.volume", max: "bass-lab.max", shuffle: "bass-lab.shuffle", loop: "bass-lab.loop" };
+const STORE = { volume: "bass-lab.volume", knobs: "bass-lab.knobs", max: "bass-lab.max", shuffle: "bass-lab.shuffle", loop: "bass-lab.loop" };
 const LEVEL_KNOBS = ["bass", "reverb", "muffle"];
 const SEEK_STEPS = 1000;
 const RESTART_AFTER_S = 3;
@@ -37,13 +38,22 @@ const readSettings = () => ({
   speed: knobs.speed.value, bass: knobs.bass.value, reverb: knobs.reverb.value, muffle: knobs.muffle.value,
 });
 
+const saveKnobs = () => localStorage.setItem(STORE.knobs, JSON.stringify(readSettings()));
+
+/** Réglages de la dernière visite ; ceux qui manquent ou sont illisibles restent à leur valeur de départ. */
+function savedKnobs() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE.knobs)) ?? {};
+    return Object.entries(saved).filter(([name, value]) => name in knobs && Number.isFinite(value));
+  } catch { return []; }
+}
+
 function applyReverb(level) {
   chain.setReverb(level).catch((e) => setStatus(`Reverb indisponible : ${e.message}`, "err"));
 }
 
 function applySpeed(value) {
   player.setSpeed(value);
-  chain.setBeatSpeed(value);
   ui.lcdSpeed.textContent = `×${value}`;
   const semis = 12 * Math.log2(value);
   ui.lcdPitch.textContent = `${semis >= 0 ? "+" : ""}${semis.toFixed(1)} ST`;
@@ -73,6 +83,7 @@ function applyMaxMode(on) {
   document.body.classList.toggle("is-max", on);
   localStorage.setItem(STORE.max, on ? "1" : "0");
   applyAll();
+  saveKnobs();
   presets.refresh();
 }
 
@@ -93,7 +104,7 @@ function applyPreset(preset) {
 }
 
 function createKnobs(c) {
-  const turned = (apply) => (v) => { apply(v); presets.refresh(); };
+  const turned = (apply) => (v) => { apply(v); saveKnobs(); presets.refresh(); };
   const level = (name, apply) => new Knob($(name), {
     min: 0, max: c.level_standard_max, step: 1, bigStep: 5, value: 0,
     ticks: levelTicks(c.level_standard_max, c.level_standard_max),
@@ -123,7 +134,7 @@ function enableTransport() {
   ui.prev.disabled = ui.next.disabled = !state.current;
 }
 
-/** Cherche la pulsation du morceau en arrière-plan ; l'enceinte danse dès la réponse, la lecture n'attend pas. */
+/** Cherche la pulsation et les coups du morceau en arrière-plan ; l'enceinte danse dès la réponse, la lecture n'attend pas. */
 function findBeats(buffer, load) {
   const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i).slice());
   analyst.postMessage({ load, channels, sampleRate: buffer.sampleRate }, channels.map((c) => c.buffer));
@@ -137,7 +148,7 @@ async function selectSong(id, { play = player.playing || state.playWhenReady } =
   player.buffer = null;
   Object.assign(state, { current: song, playWhenReady: play });
   enableTransport();
-  speaker.beats = [];
+  speaker.rhythm = NO_RHYTHM;
   songList.mark(id);
   ui.lcdTitle.textContent = song.title;
   setStatus("Chargement…");
@@ -322,7 +333,7 @@ function tick(now) {
 }
 
 function bindEvents() {
-  analyst.addEventListener("message", ({ data }) => { if (data.load === state.loads) speaker.beats = data.beats; });
+  analyst.addEventListener("message", ({ data }) => { if (data.load === state.loads) speaker.rhythm = data.rhythm; });
   analyst.addEventListener("error", (e) => setStatus(`Rythme introuvable : ${e.message || "analyse arrêtée"}`, "err"));
   ui.addBtn.addEventListener("click", () => ui.file.click());
   ui.file.addEventListener("change", () => {
@@ -356,12 +367,15 @@ function createSwitches() {
 }
 
 function restore() {
+  // À lire d'abord : remettre le mode Max enregistre déjà les boutons.
+  const settings = savedKnobs();
   const savedVolume = parseInt(localStorage.getItem(STORE.volume), 10);
   if (savedVolume >= 0 && savedVolume <= 100) ui.volume.value = String(savedVolume);
   applyVolume();
   for (const name of ["shuffle", "loop"]) switches[name].set(localStorage.getItem(STORE[name]) === "1");
   if (localStorage.getItem(STORE.max) === "1") engageMax();
   else applyMaxMode(false);
+  for (const [name, value] of settings) knobs[name].set(value);
 }
 
 async function init() {
@@ -378,7 +392,7 @@ async function init() {
   player = new Player(ctx, chain.input, { onEnded: trackEnded, onState: showPlaying });
   recorder = new Recorder(ctx, chain.output, setStatus);
   meter = new VuMeter($("vu"), [chain.nodes.left, chain.nodes.right]);
-  speaker = new AsciiSpeaker($("speaker"), chain.nodes.beat);
+  speaker = new AsciiSpeaker($("speaker"));
   songList = new SongList({ onPick: pickSong, onChosen: showChosen });
   folders = new FolderList({ onSelect: selectFolders, onBrowse: showSongs, onFile: fileSongs, onCreate: createFolder });
   folders.fileBtn.addEventListener("click", () => setFiling(!folders.filing));

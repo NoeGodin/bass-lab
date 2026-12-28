@@ -52,6 +52,7 @@ le levier ; refermer le capot le coupe) ; en ligne de commande, les niveaux 11-2
 - Potentiomètres : glisser verticalement (Maj = réglage fin), molette, flèches / Page ↑↓ / Début / Fin,
   double-clic = valeur par défaut.
 - Volume : écoute seulement, n'affecte pas l'export.
+- Recharger la page garde le volume, les potentiomètres, Max, Shuffle, Boucle et les dossiers choisis.
 - Rec : un appui démarre l'enregistrement de la sortie (après effets, avant le volume), un second l'arrête et exporte `exports/mix_<date>.mp3`. Changer de son ou de réglage pendant l'enregistrement est capturé. Durée max 25 min.
 - Export MP3 : rendu hors ligne de la chanson entière avec les réglages actuels.
 - Dossiers : chaque dossier de `library/` est une playlist. Un clic l'active ou le coupe, plusieurs peuvent être
@@ -70,11 +71,13 @@ le levier ; refermer le capot le coupe) ; en ligne de commande, les niveaux 11-2
 - Changer de son garde les réglages ; la lecture continue si elle était lancée.
 - VU-mètre : niveau moyen du son rendu (les deux canaux réunis), de -30 à 0 dB pleine échelle.
   Voyant Peak : aiguille dans le rouge, au-dessus de -1 dB.
-- Écran ASCII : une enceinte 3D qui danse sur la pulsation du morceau, à la vitesse du bouton Vitesse. Les battements
-  sont repérés d'avance sur le son entier (`web/rhythm.js`, méthode Ellis 2007), et le retard du casque est compensé.
-  Une onde blanche part au sol à chaque battement. Chaque effet a sa couleur et ils se combinent. Bass (rouge) : sauts
+- Écran ASCII : une enceinte 3D qui suit chaque son entendu, à la vitesse du bouton Vitesse. Grosse caisse et basse :
+  elle retombe pile sur le coup et lance une onde blanche. Voix, mélodie et caisse claire : elle s'étire et lance une
+  onde dorée, fine et rapide. Aigus : le tweeter s'allume. Pulsation : elle se balance d'un côté à l'autre. Tout est
+  repéré d'avance sur le son entier (`web/rhythm.js`, méthode Ellis 2007 pour la pulsation, `web/hits.js` pour les
+  coups), et le retard du casque est compensé. Chaque effet a sa couleur et ils se combinent. Bass (rouge) : sauts
   plus hauts, membrane rougeoyante, ondes rouges et plus fortes. Reverb (cyan à violet) : un halo quitte la silhouette
-  et s'éteint au loin, et répète les ondes. Muffle (bleu) : l'eau monte avec le niveau et brouille ce qu'elle couvre.
+  et s'éteint au loin, et les ondes durent plus longtemps. Muffle (bleu) : l'eau monte avec le niveau et brouille ce qu'elle couvre.
   Image fixe si le système demande de réduire les animations.
 
 Les paramètres de chaque niveau sont définis une seule fois dans `effects.py` ;
@@ -85,4 +88,15 @@ l'interface les récupère via `/api/levels`, l'aperçu et l'export sont donc id
 ```bash
 python3 -m unittest discover -s tests -v
 node --test tests/*.test.js
+```
+
+## Ajouter une playlist Spotify
+
+À lancer depuis le dossier de destination, par exemple `library/Ma playlist/`.
+`n` : numéro du premier son à télécharger (1 = toute la playlist).
+
+```bash
+spotdl save "LIEN" --save-file playlist.spotdl --lyrics
+python3 -c "import json; n=50; d=json.load(open('playlist.spotdl',encoding='utf-8')); d.sort(key=lambda s: s.get('list_position') or 0); json.dump(d[n-1:],open('suite.spotdl','w',encoding='utf-8'))"
+spotdl download suite.spotdl
 ```

@@ -5,11 +5,15 @@ import { CAMERA, COLS, MID, ROWS, blankImage, lightAt } from "./speaker-render.j
 const CELLS = COLS * ROWS;
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
-/* ---------- Battements : ondes de choc au sol, blanches, que la bass rougit ---------- */
+/* ---------- Coups : ondes au sol. Graves larges et blanches, que la bass rougit ; médiums fines, rapides et dorées ---------- */
 
-const RIPPLE = { life: 0.95, from: 0.82, speed: 2.6, width: 0.07, spread: 0.16, light: 0.95 };
+const RIPPLES = {
+  low: { from: 0.82, speed: 2.6, width: 0.07, spread: 0.16, light: 0.95 },
+  mid: { from: 0.82, speed: 3.7, width: 0.035, spread: 0.05, light: 0.7 },
+};
 /** Couleurs au départ et à la fin de l'onde, sans bass puis avec. */
 const [WHITE, MIST] = [[1, 0.98, 0.94], [0.62, 0.68, 0.8]];
+const [GOLD, AMBER] = [[1, 0.82, 0.25], [0.85, 0.55, 0.12]];
 const [HOT, EMBER] = [[1, 0.5, 0.22], [1, 0.08, 0.05]];
 
 /** Pour chaque case, distance au centre du point du sol qu'on y voit (Infinity au-dessus de l'horizon). */
@@ -23,15 +27,17 @@ const FLOOR_RADIUS = Float32Array.from({ length: CELLS }, (_, at) => {
   return distance > 0 ? Math.hypot(u * distance, z) : Infinity;
 });
 
-const rippleIsOver = ({ age }) => age >= RIPPLE.life;
+const rippleIsOver = ({ age, life }) => age >= life;
 
-/** `ripples` : [{ age, strength, heat }]. Seules les cases vides s'éclairent. */
+/** `ripples` : [{ kind, age, life, strength, heat }]. Seules les cases vides s'éclairent. */
 export function addRipples(image, ripples) {
-  const waves = ripples.filter((r) => !rippleIsOver(r)).map(({ age, strength, heat }) => {
-    const t = age / RIPPLE.life;
+  const waves = ripples.filter((r) => !rippleIsOver(r)).map(({ kind, age, life, strength, heat }) => {
+    const look = RIPPLES[kind];
+    const t = age / life;
     const cooling = Math.min(1, t * 1.8);
-    return { radius: RIPPLE.from + age * RIPPLE.speed, width: RIPPLE.width + RIPPLE.spread * t,
-      light: strength * RIPPLE.light * (1 - t) ** 1.1, color: mix(mix(WHITE, MIST, cooling), mix(HOT, EMBER, cooling), heat) };
+    const color = kind === "mid" ? mix(GOLD, AMBER, cooling) : mix(mix(WHITE, MIST, cooling), mix(HOT, EMBER, cooling), heat);
+    return { radius: look.from + age * look.speed, width: look.width + look.spread * t,
+      light: strength * look.light * (1 - t) ** 1.1, color };
   });
   if (!waves.length) return image;
   const out = image.slice();

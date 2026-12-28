@@ -1,65 +1,57 @@
-const CEILING_S = 3;
-const FLOOR = 0.005;
-/** Durée de battement de référence : les ondes sont réglées pour 120 BPM et s'étirent avec le tempo. */
-const REFERENCE_GAP_S = 0.5;
-/** Une onde se voit à chaque battement : part acquise d'avance, le reste vient de la force du grave et du bouton Bass. */
-const RIPPLE_BASE = { beat: 0.7, bass: 0.85 };
-const RIPPLE_BEATS = 5;
-const ECHO_BEATS = 0.5;
-const ECHO_COPIES = 2;
-const ECHO_FADE = 0.65;
+/** Vie d'une onde, en secondes du morceau ; la reverb l'allonge d'autant au maximum. */
+const RIPPLE_LIFE_S = 0.95;
+const REVERB_LINGER = 0.7;
+/** Un coup faible se voit encore : part acquise d'avance, le reste vient de sa force et du bouton Bass. */
+const RIPPLE_BASE = { hit: 0.35, bass: 0.85 };
 
-/** Niveau du grave ramené à son maximum récent, de 0 à 1 : voyants et membrane. */
-export class BassLevel {
-  constructor() { Object.assign(this, { ceiling: 0, value: 0 }); }
-
-  update(level, dt) {
-    this.ceiling = Math.max(level, this.ceiling * Math.exp(-dt / CEILING_S));
-    this.value = this.ceiling > FLOOR ? level / this.ceiling : 0;
-  }
-}
-
-/** Indice du dernier battement avant `time`, -1 s'il n'y en a pas. */
-function lastBeat(beats, time) {
-  let [low, high] = [0, beats.length];
+/** Indice du dernier élément daté avant `time`, -1 s'il n'y en a pas. */
+function lastAt(list, time) {
+  let [low, high] = [0, list.length];
   while (low < high) {
     const middle = (low + high) >> 1;
-    if (beats[middle].time <= time) low = middle + 1;
+    if (list[middle].time <= time) low = middle + 1;
     else high = middle;
   }
   return low - 1;
 }
 
 /**
- * Où en est `time` dans la pulsation : `age` depuis le dernier battement, `phase` (0 à 1) vers le suivant,
- * forces des deux. `null` hors des battements.
+ * Où en est `time` dans la pulsation : rang, `age` et force du dernier battement.
+ * `null` hors des battements.
  */
 export function pulseAt(beats, time) {
-  const index = lastBeat(beats, time);
+  const index = lastAt(beats, time);
   if (index < 0 || index >= beats.length - 1) return null;
-  const [beat, next] = [beats[index], beats[index + 1]];
-  const age = time - beat.time;
-  return { index, age, phase: age / (next.time - beat.time), strength: beat.strength, nextStrength: next.strength };
+  return { index, age: time - beats[index].time, strength: beats[index].strength };
 }
 
+/** Coup le plus récent et coup suivant autour de `time`. Sans coup : âge ou attente infinis, force 0. */
+export function hitAt(hits, time) {
+  const index = lastAt(hits, time);
+  const [last, next] = [hits[index], hits[index + 1]];
+  return {
+    age: last ? time - last.time : Infinity, strength: last?.strength ?? 0,
+    wait: next ? next.time - time : Infinity, nextStrength: next?.strength ?? 0,
+  };
+}
+
+/** Valeur à `time` d'une courbe échantillonnée `rate` fois par seconde, 0 en dehors. */
+export const levelAt = (levels, rate, time) => levels[Math.round(time * rate)] ?? 0;
+
 /**
- * Ondes de choc visibles à `time` : une par battement. La reverb les répète aux demi-temps.
- * `heat` les fait passer du blanc (0) au rouge (1) : il faut du grave dans le morceau et du bouton Bass.
- * L'âge se compte en battements, pour que les ondes avancent au tempo.
+ * Ondes visibles à `time` : une par coup entendu, jamais une de plus. `low` : grosse caisse et basse, `mid` : voix,
+ * mélodie, caisse claire. La reverb les fait durer. `heat` fait passer les graves du blanc (0) au rouge (1).
  */
-export function ripplesAt(beats, time, bass, reverb) {
-  const index = lastBeat(beats, time);
-  if (index < 0) return [];
-  const copies = Math.ceil(reverb * ECHO_COPIES);
-  const ripples = [];
-  for (let i = Math.max(0, index - RIPPLE_BEATS); i <= index; i++) {
-    const { time: start, strength } = beats[i];
-    const force = (RIPPLE_BASE.beat + (1 - RIPPLE_BASE.beat) * strength) * (RIPPLE_BASE.bass + (1 - RIPPLE_BASE.bass) * bass);
-    const gap = (beats[i + 1]?.time ?? start + REFERENCE_GAP_S) - start;
-    for (let n = 0; n <= copies; n++) {
-      const age = ((time - start) / gap - n * ECHO_BEATS) * REFERENCE_GAP_S;
-      if (age >= 0) ripples.push({ age, strength: force * ECHO_FADE ** n, heat: strength * bass });
-    }
-  }
-  return ripples;
+export function ripplesAt({ low, mid }, time, bass, reverb) {
+  const life = RIPPLE_LIFE_S * (1 + REVERB_LINGER * reverb);
+  const boost = RIPPLE_BASE.bass + (1 - RIPPLE_BASE.bass) * bass;
+  const waves = (kind, hits, ripple) => hits.slice(lastAt(hits, time - life) + 1, lastAt(hits, time) + 1)
+    .map(({ time: start, strength }) => {
+      const force = RIPPLE_BASE.hit + (1 - RIPPLE_BASE.hit) * strength;
+      return { kind, age: time - start, life, ...ripple(force, strength) };
+    });
+  return [
+    ...waves("low", low, (force, strength) => ({ strength: force * boost, heat: strength * bass })),
+    ...waves("mid", mid, (force) => ({ strength: force, heat: 0 })),
+  ];
 }

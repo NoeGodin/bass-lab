@@ -1,8 +1,11 @@
+import { findHits, relativeLevels } from "./hits.js";
+
 /**
  * Repère la pulsation d'un morceau entier, celle sur laquelle on tape du pied.
  * Méthode de D. Ellis, « Beat Tracking by Dynamic Programming » (2007), celle de librosa :
  * 1. courbe des attaques (flux spectral) ; 2. tempo par autocorrélation ; 3. suite de battements la plus
  * régulière qui tombe sur les attaques les plus fortes, par programmation dynamique.
+ * Repère aussi chaque coup, famille par famille (hits.js) : la pulsation est régulière, les coups non.
  */
 const TARGET_RATE = 22050;
 const FFT_SIZE = 1024;
@@ -14,6 +17,10 @@ const BASS_HZ = 150;
 /** Poids des attaques graves dans la courbe : la grosse caisse porte la pulsation. */
 const BASS_WEIGHT = 0.25;
 const LOG_GAIN = 100;
+/** Voix, mélodie et caisse claire ; puis charleys et cymbales. */
+const [MID_HZ, TOP_HZ] = [[250, 5000], [6000, HIGH_HZ]];
+const HITS = { low: { gap: 0.1, least: 0.3 }, mid: { gap: 0.1, least: 0.3 }, high: { gap: 0.08, least: 0.3 } };
+const BASS_FLOOR = 0.0005;
 
 const TEMPO = { min: 55, max: 210, center: 120, octaves: 0.9 };
 /** L'autocorrélation confond volontiers un tempo avec ces multiples (triolets, croches pointées, double). */
@@ -70,16 +77,23 @@ function bandEdges(rate) {
   return Array.from({ length: BANDS + 1 }, (_, i) => Math.round((fromMel(low + ((high - low) * i) / BANDS) * FFT_SIZE) / rate));
 }
 
-/** Courbes des attaques, une valeur par trame : toutes bandes, et grave seul. */
+/** Pour chaque bande, 1 si elle tient entre ces fréquences, 0 sinon. */
+function bandsWithin(edges, rate, [from, to]) {
+  const hz = (bin) => (bin * rate) / FFT_SIZE;
+  return Array.from({ length: BANDS }, (_, b) => Number(hz(edges[b]) >= from && hz(edges[b + 1]) <= to * 1.02));
+}
+
+/** Courbes des attaques, une valeur par trame : toutes bandes, puis par famille. `level` : niveau du grave. */
 export function onsetCurves({ samples, rate }) {
   const frames = Math.max(0, Math.floor(samples.length / HOP));
   const fft = createFft(FFT_SIZE);
   const window = Float32Array.from({ length: FFT_SIZE }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / FFT_SIZE));
   const edges = bandEdges(rate);
+  const [isMid, isHigh] = [MID_HZ, TOP_HZ].map((range) => bandsWithin(edges, rate, range));
   const bassBins = Math.ceil((BASS_HZ * FFT_SIZE) / rate);
   const [frame, re, im] = [new Float32Array(FFT_SIZE), new Float64Array(FFT_SIZE), new Float64Array(FFT_SIZE)];
   const levels = Array.from({ length: LAG + 1 }, () => new Float32Array(BANDS + 1));
-  const [all, bass] = [new Float32Array(frames), new Float32Array(frames)];
+  const [all, bass, mid, high, level] = Array.from({ length: 5 }, () => new Float32Array(frames));
   for (let f = 0; f < frames; f++) {
     const start = f * HOP - FFT_SIZE / 2;
     for (let i = 0; i < FFT_SIZE; i++) frame[i] = (samples[start + i] ?? 0) * window[i];
@@ -92,12 +106,16 @@ export function onsetCurves({ samples, rate }) {
     const [now, before] = [levels[f % (LAG + 1)], levels[(f + 1) % (LAG + 1)]];
     for (let b = 0; b < BANDS; b++) {
       now[b] = Math.log1p(LOG_GAIN * power(edges[b], edges[b + 1]) / FFT_SIZE);
-      if (f >= LAG) all[f] += Math.max(0, now[b] - before[b]) / BANDS;
+      if (f < LAG) continue;
+      const rise = Math.max(0, now[b] - before[b]) / BANDS;
+      all[f] += rise;
+      mid[f] += rise * isMid[b];
+      high[f] += rise * isHigh[b];
     }
-    now[BANDS] = power(1, bassBins) / FFT_SIZE;
+    level[f] = now[BANDS] = power(1, bassBins) / FFT_SIZE;
     if (f >= LAG) bass[f] = Math.max(0, now[BANDS] - before[BANDS]);
   }
-  return { all, bass, frameRate: rate / HOP };
+  return { all, bass, mid, high, level, frameRate: rate / HOP };
 }
 
 function normalized(curve) {
@@ -180,21 +198,33 @@ function bestBeats(curve, frameRate) {
   return candidates.reduce((best, c) => (c.score > best.score ? c : best));
 }
 
+/** Avant la réponse de l'analyse, ou dans le silence : rien à suivre. */
+export const NO_RHYTHM = { bpm: 0, beats: [], hits: { low: [], mid: [], high: [] }, levels: new Float32Array(0), frameRate: 1 };
+
 /**
- * `channels` : Float32Array par canal. Renvoie { bpm, beats: [{ time, strength }] } : temps en secondes,
- * force du grave de 0 à 1.
+ * `channels` : Float32Array par canal. Temps en secondes, forces de 0 à 1.
+ * - `beats` : [{ time, strength }], pulsation régulière et force du grave dessus ;
+ * - `hits` : { low, mid, high }, chaque coup entendu par famille ;
+ * - `levels` : niveau du grave de 0 à 1, `frameRate` valeurs par seconde.
  */
 export function analyzeRhythm(channels, sampleRate) {
-  const { all, bass, frameRate } = onsetCurves(toMono(channels, sampleRate));
-  if (!all.some((v) => v > SILENCE)) return { bpm: 0, beats: [] };
+  const { all, bass, mid, high, level, frameRate } = onsetCurves(toMono(channels, sampleRate));
+  if (!all.some((v) => v > SILENCE)) return NO_RHYTHM;
   const [wide, low] = [normalized(all), normalized(bass)];
   const curve = wide.map((v, i) => v + BASS_WEIGHT * low[i]);
   const { period, bpm, frames } = bestBeats(curve, frameRate);
   const reach = Math.round(period / 10);
-  const hits = frames.map((f) => peakNear(low, f, reach));
-  const loud = [...hits].sort((a, b) => a - b)[Math.floor(hits.length * 0.8)] || 1;
+  const peaks = frames.map((f) => peakNear(low, f, reach));
+  const loud = [...peaks].sort((a, b) => a - b)[Math.floor(peaks.length * 0.8)] || 1;
   return {
     bpm,
-    beats: frames.map((f, i) => ({ time: f / frameRate, strength: Math.min(1, hits[i] / loud) })),
+    beats: frames.map((f, i) => ({ time: f / frameRate, strength: Math.min(1, peaks[i] / loud) })),
+    hits: {
+      low: findHits(bass, frameRate, HITS.low),
+      mid: findHits(mid, frameRate, HITS.mid),
+      high: findHits(high, frameRate, HITS.high),
+    },
+    levels: relativeLevels(level, frameRate, BASS_FLOOR),
+    frameRate,
   };
 }

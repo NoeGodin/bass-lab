@@ -1,6 +1,5 @@
 const BUTTERWORTH_Q_DB = -3.0103;
 const RAMP_S = 0.02;
-const BEAT_BAND_HZ = 120;
 
 export const dbToGain = (db) => (db === null ? 0 : 10 ** (db / 20));
 
@@ -35,7 +34,6 @@ export class EffectsChain {
       safety: new WaveShaperNode(ctx, { curve: new Float32Array([-1, 1]) }),
       split: new ChannelSplitterNode(ctx, { numberOfOutputs: 2 }),
       left: analyser(), right: analyser(),
-      beatBand: lp(BEAT_BAND_HZ), beat: analyser(),
       monitor: new GainNode(ctx, { gain: 1 }),
     };
     n.input.connect(n.peak).connect(n.drive).connect(n.clip).connect(n.top)
@@ -46,8 +44,6 @@ export class EffectsChain {
     n.safety.connect(n.split);
     n.split.connect(n.left, 0);
     n.split.connect(n.right, 1);
-    // Le grave avant boost et écrêtage : les coups y restent nets quel que soit le réglage.
-    n.input.connect(n.beatBand).connect(n.beat);
     this.nodes = n;
     this.input = n.input;
     this.output = n.safety;
@@ -67,9 +63,6 @@ export class EffectsChain {
     this.ramp(this.nodes.muffle1.frequency, p.cutoff_hz);
     this.ramp(this.nodes.muffle2.frequency, p.cutoff_hz);
   }
-
-  /** Accélérer monte aussi la hauteur : la bande où l'on cherche les coups suit. */
-  setBeatSpeed(speed) { this.ramp(this.nodes.beatBand.frequency, BEAT_BAND_HZ * speed); }
 
   setVolume(fraction) { this.ramp(this.nodes.monitor.gain, fraction ** 2); }
 

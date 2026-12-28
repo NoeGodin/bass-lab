@@ -18,6 +18,7 @@ const EXPOSURE = 1.15;
 const SHINE = 18;
 const LED_OFF = 0.12;
 const HEAT = [1, 0.13, 0.04];
+const SPARK = [0.7, 0.85, 1];
 
 export const blankImage = () => new Float32Array(COLS * ROWS * 3);
 export const lightAt = (image, at) => Math.max(image[at * 3], image[at * 3 + 1], image[at * 3 + 2]);
@@ -30,9 +31,9 @@ function ledColor(led, level) {
 /**
  * L'enceinte seule. `push` : membrane, de -1 (rentrée) à 1 (sortie) ; `roll` : penchée de côté (radians) ;
  * `hop` : hauteur du saut ; `squash` : tassée si positif, étirée si négatif ; `level` : voyants allumés, de 0 à 1 ;
- * `heat` : lueur rouge de la membrane, de 0 à 1.
+ * `heat` : lueur rouge de la membrane, `spark` : éclat du tweeter, de 0 à 1.
  */
-export function drawSpeaker({ angle, push, roll, hop, squash, level, heat }) {
+export function drawSpeaker({ angle, push, roll, hop, squash, level, heat, spark }) {
   const image = blankImage();
   const depths = new Float32Array(COLS * ROWS);
   const [ca, sa, cr, sr] = [Math.cos(angle), Math.sin(angle), Math.cos(roll), Math.sin(roll)];
@@ -61,7 +62,7 @@ export function drawSpeaker({ angle, push, roll, hop, squash, level, heat }) {
     const lit = EXPOSURE * (AMBIENT + (1 - AMBIENT) * diffuse);
     const color = p.led ? ledColor(p.led, level) : p.paint;
     for (let c = 0; c < 3; c++) {
-      image[at * 3 + c] = p.led ? color[c] : color[c] * lit + shine + HEAT[c] * p.heat * heat;
+      image[at * 3 + c] = p.led ? color[c] : color[c] * lit + shine + HEAT[c] * p.heat * heat + (p.spark ? SPARK[c] * spark : 0);
     }
     if (lightAt(image, at) < DARKEST) image[at * 3] = DARKEST;
   }

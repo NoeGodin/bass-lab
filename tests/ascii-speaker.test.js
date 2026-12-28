@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AsciiSpeaker, amountOf, danceSize, danceStep } from "../web/ascii-speaker.js";
+import { NO_RHYTHM } from "../web/rhythm.js";
 import { addAura, addRipples, addWater, blankAura, stepAura, waterSurface } from "../web/speaker-effects.js";
 import { COLS, ROWS, drawSpeaker, lightAt, toLines } from "../web/speaker-render.js";
 
-const REST = { angle: 0.6, push: 0, roll: 0, hop: 0, squash: 0, level: 0, heat: 0 };
+const REST = { angle: 0.6, push: 0, roll: 0, hop: 0, squash: 0, level: 0, heat: 0, spark: 0 };
 const SIZE = danceSize(1, 0);
 const HEAVY = danceSize(1, 1);
+const wave = (change) => ({ kind: "low", age: 0.2, life: 1, strength: 1, heat: 1, ...change });
 const POSES = [-1, 0, 1].flatMap((side) => [
   { roll: side * SIZE.roll },
   { roll: side * SIZE.roll, hop: SIZE.hop, squash: -SIZE.squash, push: 1 },
@@ -41,17 +43,35 @@ test("à tous les angles et dans toutes les poses : grille pleine, bords libres,
 
 test("rotation, membrane, déhanché, saut, tassement et voyants et lueur changent l'image", () => {
   const rest = drawSpeaker(REST);
-  for (const move of [{ angle: 1 }, { push: 1 }, { roll: 0.2 }, { hop: 0.2 }, { squash: 0.1 }, { level: 1 }, { heat: 1 }]) {
+  for (const move of [{ angle: 1 }, { push: 1 }, { roll: 0.2 }, { hop: 0.2 }, { squash: 0.1 }, { level: 1 }, { heat: 1 }, { spark: 1 }]) {
     assert.notDeepEqual(drawSpeaker({ ...REST, ...move }), rest);
   }
 });
 
-test("un pas de danse : tassée sur le battement, en l'air ensuite, au sol pile sur le suivant", () => {
-  const at = (phase) => danceStep({ age: phase * 0.5, phase, strength: 1, nextStrength: 1 }, SIZE);
+const NONE = { age: Infinity, strength: 0, wait: Infinity, nextStrength: 0 };
+
+test("un pas de danse : tassée sur le coup, en l'air juste avant le suivant, au sol pile dessus", () => {
+  const at = (age, gap = 0.6) => danceStep({ age, strength: 1, wait: gap - age, nextStrength: 1 }, NONE, SIZE);
   assert.deepEqual(at(0), { hop: 0, squash: SIZE.squash });
-  assert.ok(at(0.725).hop > SIZE.hop * 0.99);
-  assert.ok(at(0.999).hop < SIZE.hop * 0.01);
-  assert.deepEqual(danceStep(null, SIZE), { hop: 0, squash: 0 });
+  assert.equal(at(0.25).hop, 0);
+  assert.ok(at(0.45).hop > SIZE.hop * 0.99);
+  assert.ok(at(0.599).hop < SIZE.hop * 0.02);
+  const quick = at(0.14, 0.2).hop;
+  assert.ok(quick > 0 && quick < SIZE.hop * 0.5, "coups rapprochés : petits sauts");
+  assert.deepEqual(danceStep(NONE, NONE, SIZE), { hop: 0, squash: 0 });
+  assert.ok(danceStep({ ...NONE, wait: 0.15, nextStrength: 1 }, NONE, SIZE).hop > 0, "premier coup du morceau");
+});
+
+test("un coup médium étire l'enceinte sans la faire sauter", () => {
+  const { hop, squash } = danceStep(NONE, { ...NONE, age: 0, strength: 1 }, SIZE);
+  assert.ok(hop === 0 && squash < 0);
+});
+
+test("ondes médiums : dorées, distinctes de celles des graves", () => {
+  const body = drawSpeaker(REST);
+  const out = addRipples(body, [wave({ kind: "mid", heat: 0 })]);
+  const [red, green, blue] = [0, 1, 2].map((c) => total(out, c) - total(body, c));
+  assert.ok(isUntouched(body, out) && red > green && green > 2 * blue);
 });
 
 test("le dosage part de 0, monte toujours et atteint 1 au niveau 20", () => {
@@ -63,13 +83,13 @@ test("le dosage part de 0, monte toujours et atteint 1 au niveau 20", () => {
 test("bass : saute plus haut et lance des ondes au sol, sans recouvrir l'enceinte", () => {
   assert.ok(danceSize(1, 0).hop > danceSize(0, 0).hop);
   const body = drawSpeaker(REST);
-  const out = addRipples(body, [{ age: 0.2, strength: 1, heat: 1 }]);
+  const out = addRipples(body, [wave({})]);
   assert.ok(litCells(out) > litCells(body));
   assert.ok(isUntouched(body, out));
   assert.ok(total(out, 0) - total(body, 0) > 3 * (total(out, 2) - total(body, 2)), "rouge dominant");
-  const white = addRipples(body, [{ age: 0.2, strength: 1, heat: 0 }]);
+  const white = addRipples(body, [wave({ heat: 0 })]);
   assert.ok(total(white, 2) - total(body, 2) > 0.7 * (total(white, 0) - total(body, 0)), "blanche sans bass");
-  assert.equal(addRipples(body, [{ age: 5, strength: 1, heat: 1 }]), body);
+  assert.equal(addRipples(body, [wave({ age: 5 })]), body);
 });
 
 test("reverb : le halo part de la silhouette, s'étend avec le niveau et s'éteint quand on la coupe", () => {
@@ -107,11 +127,10 @@ test("muffle : alourdit la danse de la bass", () => {
 test("l'enceinte change de côté à chaque battement et reste calme en pause ou sans battements", (t) => {
   globalThis.matchMedia = () => ({ matches: false });
   t.after(() => { delete globalThis.matchMedia; });
-  const analyser = { fftSize: 4, getFloatTimeDomainData: (out) => out.fill(0.3) };
   const settings = { speed: 1, bass: 5, reverb: 0, muffle: 0 };
   const sidesAt = (beats, playing) => {
-    const speaker = new AsciiSpeaker(null, analyser, { show() {} });
-    speaker.beats = beats;
+    const speaker = new AsciiSpeaker(null, { show() {} });
+    speaker.rhythm = { ...NO_RHYTHM, beats };
     return [1.1, 1.6, 2.1].map((position) => {
       for (let i = 0; i < 30; i++) speaker.update(playing, 1 / 60, position, settings);
       return Math.sign(Math.round(speaker.roll * 1000));
