@@ -1,5 +1,6 @@
 import sys
 import tempfile
+import unicodedata
 import unittest
 from pathlib import Path
 
@@ -78,6 +79,10 @@ class LibraryTest(unittest.TestCase):
     def test_safe_filename(self):
         self.assertEqual(library.safe_filename("../../Mon son?.WAV"), "Mon son_.wav")
         self.assertIsNone(library.safe_filename("x.exe"))
+
+    def test_safe_filename_keeps_accents_and_punctuation(self):
+        decomposed = unicodedata.normalize("NFD", "Céline, c'est l'été !.mp3")
+        self.assertEqual(library.safe_filename(decomposed), "Céline, c'est l'été !.mp3")
 
 
 if __name__ == "__main__":

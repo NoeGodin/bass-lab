@@ -8,6 +8,7 @@ from pathlib import Path
 CONTENT_TYPES = {".wav": "audio/wav", ".mp3": "audio/mpeg", ".m4a": "audio/mp4",
                  ".flac": "audio/flac", ".ogg": "audio/ogg", ".aac": "audio/aac"}
 FOLDER_NAME_MAX = 60
+NAME_CHARS = r"\w\- .()\[\]&'!+,"
 ROOT_FOLDER = ""
 
 _lock = threading.Lock()
@@ -37,9 +38,10 @@ def list_songs(library: Path) -> dict[str, dict]:
 
 
 def safe_filename(raw: str) -> str | None:
-    name = Path(raw).name
+    # macOS donne parfois « é » en deux caractères : recomposé, il reste une lettre.
+    name = unicodedata.normalize("NFC", Path(raw).name)
     stem, ext = Path(name).stem, Path(name).suffix.lower()
-    stem = re.sub(r"[^\w\- .()\[\]&']", "_", stem).strip(" .")
+    stem = re.sub(f"[^{NAME_CHARS}]", "_", stem).strip(" .")
     if not stem or ext not in CONTENT_TYPES:
         return None
     return f"{stem}{ext}"
@@ -58,7 +60,7 @@ def create_folder(library: Path, raw_name: object) -> str:
     if not isinstance(raw_name, str):
         raise ValueError("nom manquant")
     name = " ".join(unicodedata.normalize("NFC", raw_name).split())
-    if not name or len(name) > FOLDER_NAME_MAX or name.startswith(".") or not re.fullmatch(r"[\w\- .()\[\]&'!+,]+", name):
+    if not name or len(name) > FOLDER_NAME_MAX or name.startswith(".") or not re.fullmatch(f"[{NAME_CHARS}]+", name):
         raise ValueError(f"nom invalide (1 à {FOLDER_NAME_MAX} lettres, chiffres ou espaces, sans / ni :)")
     library.mkdir(parents=True, exist_ok=True)
     try:
