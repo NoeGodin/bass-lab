@@ -23,6 +23,18 @@ Puis ouvrir <http://127.0.0.1:8765>. Les sons sont lus depuis `library/`
 python3 render.py "library/Mon son.wav" --speed 1.25 --bass 5 --reverb 3 --muffle 0
 ```
 
+Lister les sons abîmés ou coupés de `library/` (lecture seule) :
+
+```bash
+python3 check_library.py
+```
+
+Télécharger un son YouTube en MP3 (`brew install yt-dlp`) :
+
+```bash
+yt-dlp -x --audio-format mp3 --audio-quality 0 --no-playlist -o "library/%(title)s.%(ext)s" "URL"
+```
+
 ## Effets
 
 | Réglage | Plage standard | Mode Max | Traitement |
