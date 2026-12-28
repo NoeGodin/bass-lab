@@ -86,3 +86,87 @@ test("son en cours hors des dossiers choisis : on entre dans la sélection", () 
   assert.equal(q.next([], "ailleurs", false), "ailleurs");
   assert.equal(q.previous([], "ailleurs", false), "ailleurs");
 });
+
+const planned = (q, current = "a", ids = IDS, shuffle = false) => q.upcoming(ids, current, shuffle).map((entry) => entry.id);
+
+test("file : annonce exactement ce qui sera joué, dans l'ordre comme au hasard", () => {
+  assert.deepEqual(planned(new Queue()), ["b", "c", "d"]);
+  const q = new Queue();
+  const announced = planned(q, "a", IDS, true);
+  assert.deepEqual([...announced].sort(), ["b", "c", "d"]);
+  assert.deepEqual(planned(q, "a", IDS, true), announced);
+  const played = [];
+  for (let current = "a"; played.length < 3; current = played.at(-1)) played.push(q.next(IDS, current, true));
+  assert.deepEqual(played, announced);
+});
+
+test("file : un son ajouté passe d'abord, puis l'ordre reprend où il était", () => {
+  const q = new Queue();
+  planned(q);
+  q.add(["ailleurs"]);
+  assert.deepEqual(planned(q), ["ailleurs", "b", "c", "d"]);
+  assert.equal(q.next(IDS, "a", false), "ailleurs");
+  assert.equal(q.next(IDS, "ailleurs", false), "b");
+});
+
+test("file : un son déplacé n'est pas joué deux fois, et revient au tour suivant", () => {
+  const q = new Queue();
+  planned(q);
+  q.add(["d"], 0);
+  assert.deepEqual(planned(q), ["d", "b", "c"]);
+  const played = ["a"];
+  for (let i = 0; i < 7; i++) played.push(q.next(IDS, played.at(-1), false));
+  assert.deepEqual(played, ["a", "d", "b", "c", "a", "b", "c", "d"]);
+});
+
+test("file : descendre un son garde l'ordre des autres", () => {
+  const q = new Queue();
+  planned(q);
+  q.add(["b"], 2);
+  assert.deepEqual(planned(q), ["c", "b", "d"]);
+});
+
+test("file : retirer un son le saute une fois, y aller directement saute ceux d'avant", () => {
+  const q = new Queue();
+  planned(q);
+  q.remove("b");
+  assert.deepEqual(planned(q), ["c", "d"]);
+  assert.equal(q.next(IDS, "a", false, 1), "d");
+  assert.deepEqual(planned(q, "d"), ["a", "b", "c"]);
+  planned(q, "a", IDS, true);
+  q.remove("c");
+  assert.ok(!planned(q, "a", IDS, true).includes("c"));
+});
+
+test("file : suit les changements de dossier et de bibliothèque, garde les sons placés à la main", () => {
+  const q = new Queue();
+  planned(q);
+  q.add(["d"], 0);
+  assert.deepEqual(planned(q, "a", ["x", "y"]), ["d", "x", "y"]);
+  q.renamed({ d: "bass/d" });
+  assert.equal(planned(q, "a", ["x"])[0], "bass/d");
+  q.keepOnly(["x", "a"]);
+  assert.deepEqual(planned(q, "a", ["x"]), ["x"]);
+});
+
+test("file : le dernier son ajouté passe juste après le son en cours, même devant ceux déjà placés", () => {
+  const q = new Queue();
+  planned(q);
+  q.add(["d"]);
+  q.add(["c"]);
+  assert.deepEqual(planned(q), ["c", "d", "b"]);
+});
+
+test("file : reprise à l'identique après un rechargement, dans l'ordre comme au hasard", () => {
+  for (const shuffle of [false, true]) {
+    const q = new Queue();
+    planned(q, "a", IDS, shuffle);
+    q.add(["d"]);
+    q.next(IDS, "a", shuffle);
+    const announced = planned(q, "d", IDS, shuffle);
+    const later = new Queue();
+    later.restore(JSON.parse(JSON.stringify(q.snapshot())));
+    assert.deepEqual(planned(later, "d", IDS, shuffle), announced);
+    assert.equal(later.previous(IDS, "d", true), "a");
+  }
+});

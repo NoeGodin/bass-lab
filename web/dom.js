@@ -4,6 +4,12 @@ export const $ = (id) => document.getElementById(id);
 export const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 export const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
+/** « Artiste - Titre » séparés ; `artist` vide quand le nom du fichier n'en dit rien. */
+export function splitTitle(name) {
+  const at = name.indexOf(" - ");
+  return at > 0 ? { artist: name.slice(0, at).trim(), title: name.slice(at + 3).trim() } : { artist: "", title: name };
+}
+
 /** Niveau efficace de plusieurs canaux : moyenne des énergies, deux canaux en opposition ne s'annulent pas. */
 export function rms(channels) {
   let sum = 0;
@@ -27,6 +33,13 @@ export function svgEl(tag, attrs, text) {
   return el;
 }
 
+/** Icône du jeu dessiné dans index.html. */
+export function icon(id) {
+  const svg = svgEl("svg", { "aria-hidden": "true" });
+  svg.append(svgEl("use", { href: `#${id}` }));
+  return svg;
+}
+
 export async function api(path, opts = {}) {
   const res = await fetch(path, { ...opts, headers: { ...(opts.headers || {}), "X-Bass-Lab": "1" } });
   const body = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
@@ -37,3 +50,9 @@ export async function api(path, opts = {}) {
 export const postJson = (path, data) => api(path, {
   method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
 });
+
+/** Accorde les pixels d'un canvas à sa taille affichée, écran Retina compris. */
+export function fitCanvas(canvas) {
+  canvas.width = Math.max(1, Math.round(canvas.clientWidth * devicePixelRatio));
+  canvas.height = Math.max(1, Math.round(canvas.clientHeight * devicePixelRatio));
+}
