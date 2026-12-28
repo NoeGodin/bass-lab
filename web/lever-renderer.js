@@ -239,9 +239,9 @@ function createRenderer() {
   gl.useProgram(program);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  gl.enableVertexAttribArray(0);
-  gl.bindAttribLocation(program, 0, "p");
-  gl.vertexAttribPointer(gl.getAttribLocation(program, "p"), 2, gl.FLOAT, false, 0, 0);
+  const corner = gl.getAttribLocation(program, "p");
+  gl.enableVertexAttribArray(corner);
+  gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
   const at = (name) => gl.getUniformLocation(program, name);
   const loc = { res: at("uRes"), frame: at("uFrame"), lever: at("uLever"), cover: at("uCover"), guarded: at("uGuarded") };
 

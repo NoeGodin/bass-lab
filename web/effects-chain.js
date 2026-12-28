@@ -1,7 +1,7 @@
 const BUTTERWORTH_Q_DB = -3.0103;
 const RAMP_S = 0.02;
 
-export const dbToGain = (db) => (db === null ? 0 : 10 ** (db / 20));
+const dbToGain = (db) => (db === null ? 0 : 10 ** (db / 20));
 
 /** Chaîne d'effets temps réel, jumelle du graphe ffmpeg de effects.py. */
 export class EffectsChain {

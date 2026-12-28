@@ -4,7 +4,7 @@
  * la part de lueur rouge qu'il prend quand la basse pousse (`heat`)
  * et celle d'éclat blanc qu'il prend sur les aigus (`spark`, tweeter seul).
  */
-export const BOX = { x: 0.66, y: 1, z: 0.52 };
+const BOX = { x: 0.66, y: 1, z: 0.52 };
 export const FLOOR_Y = -1.07;
 
 const STEP = 0.0128;

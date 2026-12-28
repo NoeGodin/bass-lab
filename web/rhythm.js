@@ -88,7 +88,7 @@ function bandsWithin(edges, rate, [from, to]) {
 
 /** Courbes des attaques, une valeur par trame : toutes bandes, puis par famille. `level` : niveau du grave,
  * `midLevel` et `highLevel` ceux des autres familles, `spectrum` : toutes les bandes, trame après trame. */
-export function onsetCurves({ samples, rate }) {
+function onsetCurves({ samples, rate }) {
   const frames = Math.max(0, Math.floor(samples.length / HOP));
   const fft = createFft(FFT_SIZE);
   const window = Float32Array.from({ length: FFT_SIZE }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / FFT_SIZE));
@@ -139,7 +139,7 @@ function normalized(curve) {
 const tempoTaste = (bpm) => Math.exp(-0.5 * (Math.log2(bpm / TEMPO.center) / TEMPO.octaves) ** 2);
 
 /** Période (en trames, non entière) qui se répète le mieux, préférence humaine comprise. */
-export function findPeriod(curve, frameRate) {
+function findPeriod(curve, frameRate) {
   const mean = curve.reduce((a, b) => a + b, 0) / curve.length;
   const correlation = (lag) => {
     let sum = 0;
@@ -169,7 +169,7 @@ function smoothed(curve, sigma) {
 }
 
 /** Trames des battements : le meilleur compromis entre attaques fortes et écart constant. */
-export function trackBeats(curve, period) {
+function trackBeats(curve, period) {
   const local = smoothed(curve, period / 32);
   const [near, far] = [Math.round(period / 2), Math.round(period * 2)];
   const cost = Float64Array.from({ length: far + 1 }, (_, gap) => (gap ? TIGHTNESS * Math.log(gap / period) ** 2 : 0));

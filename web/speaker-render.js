@@ -7,7 +7,7 @@ export const ROWS = 54;
 
 /** Caractères du plus sombre au plus clair, choisis à la densité d'encre mesurée dans Share Tech Mono. */
 const RAMP = ".:~;+*sxoaGX%H#0N@";
-export const BLANK = 0.03;
+const BLANK = 0.03;
 const DARKEST = 0.045;
 export const CAMERA = { z: 5, zoom: 83, ratio: 1.86, cos: Math.cos(0.3), sin: Math.sin(0.3) };
 export const MID = { col: (COLS - 1) / 2, row: (ROWS - 1) / 2 - 0.5 };
@@ -69,7 +69,7 @@ export function drawSpeaker({ angle, push, roll, hop, squash, level, heat, spark
   return image;
 }
 
-export function glyphAt(image, at) {
+function glyphAt(image, at) {
   const light = lightAt(image, at);
   return light < BLANK ? " " : RAMP[clamp(Math.floor(light * RAMP.length), 0, RAMP.length - 1)];
 }

@@ -154,11 +154,8 @@
   background: #18301d;
 }
 body.is-playing .key-led { background: var(--led-green); box-shadow: 0 0 8px rgb(95 224 122 / 0.7); }
-.key-small { width: auto; height: 34px; padding: 0 12px; }
-
-.key-small { display: inline-flex; align-items: center; gap: 7px; }
+.key-small { display: inline-flex; align-items: center; gap: 7px; width: auto; height: 34px; padding: 0 12px; }
 .key-small svg { width: 13px; height: 13px; }
-.key[hidden] { display: none; }
 
 .knob {
   position: relative;
