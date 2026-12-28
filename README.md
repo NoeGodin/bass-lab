@@ -1,5 +1,7 @@
 # Bass Lab
 
+![Interface de Bass Lab](docs/apercu.png)
+
 Lecteur audio local : vitesse, bass, reverb et muffle en direct, export MP3.
 
 ```bash
