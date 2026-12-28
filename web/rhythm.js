@@ -1,4 +1,5 @@
 import { findHits, relativeLevels } from "./hits.js";
+import { WAVE_COLUMNS, normalizedPeak, peaks } from "./waveform.js";
 
 /**
  * Repère la pulsation d'un morceau entier, celle sur laquelle on tape du pied.
@@ -21,6 +22,8 @@ const LOG_GAIN = 100;
 const [MID_HZ, TOP_HZ] = [[250, 5000], [6000, HIGH_HZ]];
 const HITS = { low: { gap: 0.1, least: 0.3 }, mid: { gap: 0.1, least: 0.3 }, high: { gap: 0.08, least: 0.3 } };
 const BASS_FLOOR = 0.0005;
+/** Niveau d'une bande qui remplit un octet du spectre gardé pour l'écran. */
+const SPECTRUM_FULL = 4;
 
 const TEMPO = { min: 55, max: 210, center: 120, octaves: 0.9 };
 /** L'autocorrélation confond volontiers un tempo avec ces multiples (triolets, croches pointées, double). */
@@ -83,7 +86,8 @@ function bandsWithin(edges, rate, [from, to]) {
   return Array.from({ length: BANDS }, (_, b) => Number(hz(edges[b]) >= from && hz(edges[b + 1]) <= to * 1.02));
 }
 
-/** Courbes des attaques, une valeur par trame : toutes bandes, puis par famille. `level` : niveau du grave. */
+/** Courbes des attaques, une valeur par trame : toutes bandes, puis par famille. `level` : niveau du grave,
+ * `midLevel` et `highLevel` ceux des autres familles, `spectrum` : toutes les bandes, trame après trame. */
 export function onsetCurves({ samples, rate }) {
   const frames = Math.max(0, Math.floor(samples.length / HOP));
   const fft = createFft(FFT_SIZE);
@@ -93,7 +97,8 @@ export function onsetCurves({ samples, rate }) {
   const bassBins = Math.ceil((BASS_HZ * FFT_SIZE) / rate);
   const [frame, re, im] = [new Float32Array(FFT_SIZE), new Float64Array(FFT_SIZE), new Float64Array(FFT_SIZE)];
   const levels = Array.from({ length: LAG + 1 }, () => new Float32Array(BANDS + 1));
-  const [all, bass, mid, high, level] = Array.from({ length: 5 }, () => new Float32Array(frames));
+  const [all, bass, mid, high, level, midLevel, highLevel] = Array.from({ length: 7 }, () => new Float32Array(frames));
+  const spectrum = { bands: BANDS, values: new Uint8Array(frames * BANDS), tops: new Uint8Array(BANDS) };
   for (let f = 0; f < frames; f++) {
     const start = f * HOP - FFT_SIZE / 2;
     for (let i = 0; i < FFT_SIZE; i++) frame[i] = (samples[start + i] ?? 0) * window[i];
@@ -105,7 +110,13 @@ export function onsetCurves({ samples, rate }) {
     };
     const [now, before] = [levels[f % (LAG + 1)], levels[(f + 1) % (LAG + 1)]];
     for (let b = 0; b < BANDS; b++) {
-      now[b] = Math.log1p(LOG_GAIN * power(edges[b], edges[b + 1]) / FFT_SIZE);
+      const loudness = power(edges[b], edges[b + 1]) / FFT_SIZE;
+      now[b] = Math.log1p(LOG_GAIN * loudness);
+      const shown = Math.min(255, (255 * now[b]) / SPECTRUM_FULL);
+      spectrum.values[f * BANDS + b] = shown;
+      spectrum.tops[b] = Math.max(spectrum.tops[b], shown);
+      midLevel[f] += loudness * isMid[b];
+      highLevel[f] += loudness * isHigh[b];
       if (f < LAG) continue;
       const rise = Math.max(0, now[b] - before[b]) / BANDS;
       all[f] += rise;
@@ -115,7 +126,7 @@ export function onsetCurves({ samples, rate }) {
     level[f] = now[BANDS] = power(1, bassBins) / FFT_SIZE;
     if (f >= LAG) bass[f] = Math.max(0, now[BANDS] - before[BANDS]);
   }
-  return { all, bass, mid, high, level, frameRate: rate / HOP };
+  return { all, bass, mid, high, level, midLevel, highLevel, spectrum, frameRate: rate / HOP };
 }
 
 function normalized(curve) {
@@ -198,17 +209,26 @@ function bestBeats(curve, frameRate) {
   return candidates.reduce((best, c) => (c.score > best.score ? c : best));
 }
 
+const wave = (curve) => normalizedPeak(peaks(curve, WAVE_COLUMNS));
+const bytes = (curve) => Uint8Array.from(normalizedPeak(curve), (v) => 255 * v);
+
 /** Avant la réponse de l'analyse, ou dans le silence : rien à suivre. */
-export const NO_RHYTHM = { bpm: 0, beats: [], hits: { low: [], mid: [], high: [] }, levels: new Float32Array(0), frameRate: 1 };
+export const NO_RHYTHM = {
+  bpm: 0, beats: [], hits: { low: [], mid: [], high: [] }, levels: new Float32Array(0), frameRate: 1,
+  spectrum: { bands: BANDS, values: new Uint8Array(0), tops: new Uint8Array(BANDS) }, waves: null, detail: null,
+};
 
 /**
  * `channels` : Float32Array par canal. Temps en secondes, forces de 0 à 1.
  * - `beats` : [{ time, strength }], pulsation régulière et force du grave dessus ;
  * - `hits` : { low, mid, high }, chaque coup entendu par famille ;
- * - `levels` : niveau du grave de 0 à 1, `frameRate` valeurs par seconde.
+ * - `levels` : niveau du grave de 0 à 1, `frameRate` valeurs par seconde ;
+ * - `spectrum` : { bands, values, tops }, `bands` octets par trame et le maximum de chaque bande ;
+ * - `waves` : { low, mid, high }, le morceau résumé pour la vue d'ensemble ;
+ * - `detail` : { low, mid, high }, un octet par trame pour la vue rapprochée.
  */
 export function analyzeRhythm(channels, sampleRate) {
-  const { all, bass, mid, high, level, frameRate } = onsetCurves(toMono(channels, sampleRate));
+  const { all, bass, mid, high, level, midLevel, highLevel, spectrum, frameRate } = onsetCurves(toMono(channels, sampleRate));
   if (!all.some((v) => v > SILENCE)) return NO_RHYTHM;
   const [wide, low] = [normalized(all), normalized(bass)];
   const curve = wide.map((v, i) => v + BASS_WEIGHT * low[i]);
@@ -226,5 +246,8 @@ export function analyzeRhythm(channels, sampleRate) {
     },
     levels: relativeLevels(level, frameRate, BASS_FLOOR),
     frameRate,
+    spectrum,
+    waves: { low: wave(level), mid: wave(midLevel), high: wave(highLevel) },
+    detail: { low: bytes(level), mid: bytes(midLevel), high: bytes(highLevel) },
   };
 }

@@ -5,7 +5,7 @@ import { hitAt, levelAt, pulseAt, ripplesAt } from "../web/beat.js";
 const BEATS = [1, 1.5, 2, 2.5].map((time) => ({ time, strength: 1 }));
 
 test("pulsation : rang et âge du dernier battement, rien en dehors", () => {
-  assert.deepEqual(pulseAt(BEATS, 1.75), { index: 1, age: 0.25, strength: 1 });
+  assert.deepEqual(pulseAt(BEATS, 1.75), { index: 1, age: 0.25, phase: 0.5, strength: 1 });
   assert.equal(pulseAt(BEATS, 2).age, 0);
   assert.equal(pulseAt(BEATS, 0.9), null);
   assert.equal(pulseAt(BEATS, 2.6), null);

@@ -16,13 +16,16 @@ function lastAt(list, time) {
 }
 
 /**
- * Où en est `time` dans la pulsation : rang, `age` et force du dernier battement.
+ * Où en est `time` dans la pulsation : rang, `age` et force du dernier battement,
+ * `phase` (0 à 1) vers le suivant.
  * `null` hors des battements.
  */
 export function pulseAt(beats, time) {
   const index = lastAt(beats, time);
   if (index < 0 || index >= beats.length - 1) return null;
-  return { index, age: time - beats[index].time, strength: beats[index].strength };
+  const { time: start, strength } = beats[index];
+  const age = time - start;
+  return { index, age, phase: age / (beats[index + 1].time - start), strength };
 }
 
 /** Coup le plus récent et coup suivant autour de `time`. Sans coup : âge ou attente infinis, force 0. */
