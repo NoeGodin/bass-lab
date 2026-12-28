@@ -1,9 +1,24 @@
 import { $, api, fmt } from "./dom.js";
-import { encodeWav } from "./wav.js";
+import { WAV_FRAME, WAV_HEADER, encodeWav } from "./wav.js";
 
 const WORKLET = "/recorder-worklet.js";
 const PROCESSOR = "bass-lab-recorder";
+const REVOKE_AFTER_MS = 60_000;
 const MAX_S = 25 * 60;
+/** Taille acceptée par le serveur (MAX_UPLOAD dans app.py). */
+const MAX_BYTES = 300 * 1024 * 1024;
+
+/** Durée maximale en échantillons : à 96 kHz, la taille du fichier limite avant le temps. */
+export const maxFrames = (rate) => Math.min(MAX_S * rate, Math.floor((MAX_BYTES - WAV_HEADER) / WAV_FRAME));
+
+/** Garde le mix dans les téléchargements quand le serveur n'a pas pu l'exporter. */
+function download(wav) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(wav);
+  link.download = "mix.wav";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), REVOKE_AFTER_MS);
+}
 
 /** Enregistre la sortie des effets (avant le volume d'écoute) puis l'exporte en MP3. */
 export class Recorder {
@@ -39,7 +54,7 @@ export class Recorder {
       if (e.data === "end") { this.finish(); return; }
       this.chunks.push(e.data);
       this.frames += e.data[0].length;
-      if (this.frames >= MAX_S * ctx.sampleRate) this.stop();
+      if (this.frames + 2 * e.data[0].length > maxFrames(ctx.sampleRate)) this.stop();
     };
     this.node = node;
     this.startedAt = ctx.currentTime;
@@ -62,12 +77,16 @@ export class Recorder {
     this.button.disabled = true;
     this.button.setAttribute("aria-busy", "true");
     this.setStatus("Export du mix…");
+    const wav = encodeWav(chunks, frames, this.ctx.sampleRate);
     try {
       const data = await api("/api/record", {
-        method: "POST", headers: { "Content-Type": "audio/wav" }, body: encodeWav(chunks, frames, this.ctx.sampleRate),
+        method: "POST", headers: { "Content-Type": "audio/wav" }, body: wav,
       });
       this.setStatus(`Mix exporté : ${data.file}`, "ok");
-    } catch (e) { this.setStatus(`Export du mix échoué : ${e.message}`, "err"); }
+    } catch (e) {
+      download(wav);
+      this.setStatus(`Mix gardé en WAV dans Téléchargements. Export échoué : ${e.message}`, "err");
+    }
     finally {
       this.button.disabled = false;
       this.button.removeAttribute("aria-busy");
