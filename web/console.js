@@ -1,36 +1,48 @@
+import { Analyzer } from "./analyzer.js";
 import { AsciiSpeaker } from "./ascii-speaker.js";
-import { $, api, fmt, postJson } from "./dom.js";
+import { pulseAt } from "./beat.js";
+import { $, api, fmt, postJson, splitTitle } from "./dom.js";
 import { EffectsChain } from "./effects-chain.js";
 import { FolderList, ROOT_LABEL } from "./folder-list.js";
 import { Knob, levelTicks, speedTicks } from "./knob.js";
 import { LeverSwitch } from "./lever-switch.js";
+import { Listening } from "./listening.js";
+import { Odometer } from "./odometer.js";
 import { Player } from "./player.js";
-import { PresetBar } from "./preset-bar.js";
+import { QueueList } from "./queue-list.js";
 import { Queue } from "./queue.js";
 import { Recorder } from "./recorder.js";
 import { NO_RHYTHM } from "./rhythm.js";
+import { matcher } from "./search.js";
+import { loadSession, saveSession } from "./session.js";
 import { SongList } from "./song-list.js";
 import { VuMeter } from "./vu.js";
+import { Waveform } from "./waveform.js";
 
 const STORE = { volume: "bass-lab.volume", knobs: "bass-lab.knobs", max: "bass-lab.max", shuffle: "bass-lab.shuffle", loop: "bass-lab.loop" };
 const LEVEL_KNOBS = ["bass", "reverb", "muffle"];
 const SEEK_STEPS = 1000;
 const RESTART_AFTER_S = 3;
 const MAX_FRAME_S = 0.1;
+/** Le rond du battement en cours reste allumé cette part du temps qui le sépare du suivant. */
+const LAMP_SHARE = 0.6;
 
 const ui = {
-  power: $("power"), maxLamp: $("maxLamp"), lcdTitle: $("lcdTitle"), time: $("time"), lcdSpeed: $("lcdSpeed"),
+  power: $("power"), maxLamp: $("maxLamp"), lcdTitle: $("lcdTitle"), lcdArtist: $("lcdArtist"), lcdPlace: $("lcdPlace"), time: $("time"), duration: $("duration"),
   lcdPitch: $("lcdPitch"), status: $("status"), peakLed: $("peakLed"), volume: $("volume"), volumeVal: $("volumeVal"),
   addBtn: $("addBtn"), file: $("file"), play: $("play"), playIcon: $("playIcon"), stop: $("stop"),
   prev: $("prev"), next: $("next"), seek: $("seek"), exportBtn: $("export"),
+  bpm: $("bpm"), beatLamps: [...$("beatLamps").children], search: $("search"),
 };
 
 const ctx = new AudioContext();
 const analyst = new Worker("/rhythm-worker.js", { type: "module" });
 const knobs = {};
 const queue = new Queue();
-const state = { levels: null, songs: [], current: null, loads: 0, playWhenReady: false, seeking: false, frameAt: 0 };
-let chain, player, recorder, presets, songList, folders, meter, speaker, switches;
+const listening = new Listening();
+const state = { levels: null, songs: [], current: null, loads: 0, playWhenReady: false, seeking: false, frameAt: 0,
+  countedAt: 0, wasPlaying: false };
+let chain, player, recorder, songList, folders, meter, speaker, waveform, analyzer, queueList, counters, switches;
 
 function setStatus(msg, kind = "") { ui.status.textContent = ui.status.title = msg; ui.status.className = `lcd-status ${kind}`; }
 
@@ -54,9 +66,22 @@ function applyReverb(level) {
 
 function applySpeed(value) {
   player.setSpeed(value);
-  ui.lcdSpeed.textContent = `×${value}`;
   const semis = 12 * Math.log2(value);
+  ui.lcdPitch.hidden = value === 1;
   ui.lcdPitch.textContent = `${semis >= 0 ? "+" : ""}${semis.toFixed(1)} ST`;
+  showBpm();
+}
+
+/** Tempo entendu : celui du morceau, à la vitesse choisie. */
+function showBpm() {
+  const { bpm } = speaker.rhythm;
+  ui.bpm.textContent = bpm ? String(Math.round(bpm * player.speed)) : "---";
+}
+
+function showRhythm(rhythm) {
+  speaker.rhythm = rhythm;
+  waveform.show(rhythm);
+  showBpm();
 }
 
 function applyAll() {
@@ -84,7 +109,6 @@ function applyMaxMode(on) {
   localStorage.setItem(STORE.max, on ? "1" : "0");
   applyAll();
   saveKnobs();
-  presets.refresh();
 }
 
 function engageMax() {
@@ -92,19 +116,8 @@ function engageMax() {
   switches.max.commit(true);
 }
 
-function needsMax(p) {
-  const c = state.levels.constants;
-  return LEVEL_KNOBS.some((name) => p[name] > c.level_standard_max)
-    || p.speed < c.speed_standard_min || p.speed > c.speed_standard_max;
-}
-
-function applyPreset(preset) {
-  if (needsMax(preset)) engageMax();
-  for (const [name, knob] of Object.entries(knobs)) knob.glideTo(preset[name]);
-}
-
 function createKnobs(c) {
-  const turned = (apply) => (v) => { apply(v); saveKnobs(); presets.refresh(); };
+  const turned = (apply) => (v) => { apply(v); saveKnobs(); };
   const level = (name, apply) => new Knob($(name), {
     min: 0, max: c.level_standard_max, step: 1, bigStep: 5, value: 0,
     ticks: levelTicks(c.level_standard_max, c.level_standard_max),
@@ -120,7 +133,26 @@ function createKnobs(c) {
   knobs.muffle = level("muffle", (v) => chain.setMuffle(v));
 }
 
+/** Au rechargement, on retrouve le son, l'endroit et la file. */
+function keepSession() {
+  countListening();
+  listening.save();
+  if (state.current) saveSession({ songId: state.current.id, position: player.position, queue: queue.snapshot() });
+}
+
+/** Compte le temps écoulé depuis le dernier appel, d'après l'horloge du son : juste même quand l'onglet est caché. */
+function countListening() {
+  const now = ctx.currentTime;
+  if (state.wasPlaying) listening.add(state.current.id, now - state.countedAt, player.duration / player.speed);
+  Object.assign(state, { countedAt: now, wasPlaying: player.playing });
+  const minutes = Math.floor(listening.seconds / 60);
+  counters.plays.show(listening.playsOf(state.current?.id));
+  counters.hours.show(Math.floor(minutes / 60));
+  counters.minutes.show(minutes % 60);
+}
+
 function showPlaying(playing) {
+  countListening();
   if (playing) queue.markHeard(state.current.id);
   document.body.classList.toggle("is-playing", playing);
   ui.playIcon.setAttribute("href", playing ? "#i-pause" : "#i-play");
@@ -140,17 +172,38 @@ function findBeats(buffer, load) {
   analyst.postMessage({ load, channels, sampleRate: buffer.sampleRate }, channels.map((c) => c.buffer));
 }
 
-async function selectSong(id, { play = player.playing || state.playWhenReady } = {}) {
+/** La taille du titre s'accorde à sa longueur (voir `.lcd-title`). */
+function showTitle(title) {
+  ui.lcdTitle.textContent = title;
+  ui.lcdTitle.parentElement.style.setProperty("--letters", String(title.length));
+}
+
+function showSong(song) {
+  const { artist, title } = splitTitle(song.title);
+  showTitle(title);
+  ui.lcdArtist.textContent = artist;
+}
+
+/** Dossier du son, et son rang dans ce qu'on écoute. */
+function showPlace() {
+  const at = songIds().indexOf(state.current.id);
+  const rank = at < 0 ? "" : `${at + 1}/${songIds().length}`;
+  ui.lcdPlace.textContent = [state.current.folder, rank].filter(Boolean).join("  ");
+}
+
+async function selectSong(id, { play = player.playing || state.playWhenReady, at = 0 } = {}) {
   const song = state.songs.find((s) => s.id === id);
   if (!song) return;
   const load = ++state.loads;
   player.pause(0);
   player.buffer = null;
   Object.assign(state, { current: song, playWhenReady: play });
+  if (!at) listening.restart();
+  showQueue();
   enableTransport();
-  speaker.rhythm = NO_RHYTHM;
+  showRhythm(NO_RHYTHM);
   songList.mark(id);
-  ui.lcdTitle.textContent = song.title;
+  showSong(song);
   setStatus("Chargement…");
   try {
     const res = await fetch(`/api/audio?id=${encodeURIComponent(id)}`);
@@ -158,9 +211,10 @@ async function selectSong(id, { play = player.playing || state.playWhenReady } =
     const buffer = await ctx.decodeAudioData(await res.arrayBuffer());
     if (state.loads !== load) return;
     player.buffer = buffer;
+    player.seek(Math.min(at, buffer.duration));
     findBeats(buffer, load);
     setStatus("");
-    if (state.playWhenReady) player.start(0);
+    if (state.playWhenReady) player.start();
   } catch (e) {
     if (state.loads !== load) return;
     setStatus(`Lecture impossible : ${e.message}`, "err");
@@ -171,8 +225,26 @@ async function selectSong(id, { play = player.playing || state.playWhenReady } =
 
 const songIds = () => visibleSongs().map((s) => s.id);
 
-function playNext(options) {
-  const id = queue.next(songIds(), state.current.id, switches.shuffle.on);
+/** File d'attente à jour après tout ce qui la change : son, dossiers, Shuffle, bibliothèque, gestes. */
+function showQueue() {
+  if (!state.current) return;
+  showPlace();
+  const titles = new Map(state.songs.map((s) => [s.id, s.title]));
+  const songs = queue.upcoming(songIds(), state.current.id, switches.shuffle.on).map((entry) => ({ ...entry, title: titles.get(entry.id) }));
+  const isOver = switches.shuffle.on && songIds().length > 1;
+  queueList.show(songs, isOver ? "Tout est passé : le prochain tour se tire au hasard." : "Ajoute un son avec +.");
+}
+
+function placeInQueue(ids, index) {
+  const songs = ids.filter((id) => id !== state.current?.id);
+  if (!songs.length) { setStatus("Ce son est déjà en lecture", "err"); return; }
+  queue.add(songs, index);
+  showQueue();
+  if (!index) queueList.scrollToTop();
+}
+
+function playNext(options, index = 0) {
+  const id = queue.next(songIds(), state.current.id, switches.shuffle.on, index);
   if (id === state.current.id && player.buffer) { if (options?.play || player.playing) player.start(0); return; }
   selectSong(id, options);
 }
@@ -184,6 +256,7 @@ function playPrevious() {
 }
 
 function trackEnded() {
+  listening.restart();
   if (switches.loop.on) player.start(0);
   else playNext({ play: true });
 }
@@ -214,13 +287,16 @@ function showSongs() {
 async function refreshLibrary() {
   const data = await api("/api/library");
   state.songs = data.songs;
+  queue.keepOnly(data.songs.map((s) => s.id));
   folders.show(data.folders, data.songs);
   showSongs();
+  showQueue();
 }
 
 /** À l'arrêt, le lecteur se place sur le premier son des dossiers choisis. */
 function selectFolders() {
   showSongs();
+  showQueue();
   const songs = visibleSongs();
   if (player.playing || state.playWhenReady || !songs.length || songs.some((s) => s.id === state.current?.id)) return;
   selectSong(songs[0].id, { play: false });
@@ -257,10 +333,12 @@ async function fileSongs(ids, folder) {
   try {
     const { moved, skipped = [] } = await postJson("/api/songs/move", { ids: songs, folder });
     queue.renamed(moved);
+    listening.renamed(moved);
     const currentId = moved[state.current?.id] ?? state.current?.id;
     await refreshLibrary();
     state.current = state.songs.find((s) => s.id === currentId) ?? state.current;
     songList.mark(currentId);
+    showQueue();
     reportFiled(Object.keys(moved).length, skipped, folder);
   } catch (e) { explain("Rangement impossible", e); }
 }
@@ -317,24 +395,43 @@ async function exportMp3() {
   }
 }
 
-function tick(now) {
+function showPosition() {
   if (player.buffer) {
     const p = player.position;
     if (!state.seeking) ui.seek.value = String(Math.round((p / player.duration) * SEEK_STEPS));
-    ui.time.textContent = `${fmt(p / player.speed)} / ${fmt(player.duration / player.speed)}`;
+    const shown = state.seeking ? (ui.seek.value / SEEK_STEPS) * player.duration : player.heardPosition;
+    waveform.update(shown, player.duration, player.speed);
+    ui.time.textContent = fmt(p / player.speed);
+    ui.duration.textContent = `/ ${fmt(player.duration / player.speed)}`;
   }
+}
+
+/** Ce qui montre le son au moment où on l'entend. Figé si le système demande moins d'animations. */
+function showSound() {
+  const isLive = player.playing && !speaker.still.matches;
+  const pulse = isLive ? pulseAt(speaker.rhythm.beats, player.heardPosition) : null;
+  const lit = pulse && pulse.phase < LAMP_SHARE ? pulse.index % ui.beatLamps.length : -1;
+  ui.beatLamps.forEach((lamp, i) => lamp.classList.toggle("is-on", i === lit));
+  analyzer.update(isLive, speaker.rhythm, player.heardPosition);
+}
+
+function tick(now) {
+  showPosition();
+  countListening();
   const dt = Math.min((now - state.frameAt) / 1000, MAX_FRAME_S);
   state.frameAt = now;
   meter.update(player.playing, dt);
   ui.peakLed.classList.toggle("is-on", meter.isHot);
+  showSound();
   speaker.update(player.playing, dt, player.heardPosition, readSettings());
   recorder.tick();
   requestAnimationFrame(tick);
 }
 
 function bindEvents() {
-  analyst.addEventListener("message", ({ data }) => { if (data.load === state.loads) speaker.rhythm = data.rhythm; });
+  analyst.addEventListener("message", ({ data }) => { if (data.load === state.loads) showRhythm(data.rhythm); });
   analyst.addEventListener("error", (e) => setStatus(`Rythme introuvable : ${e.message || "analyse arrêtée"}`, "err"));
+  addEventListener("pagehide", keepSession);
   ui.addBtn.addEventListener("click", () => ui.file.click());
   ui.file.addEventListener("change", () => {
     const files = [...ui.file.files];
@@ -351,6 +448,7 @@ function bindEvents() {
     player.seek((parseInt(ui.seek.value, 10) / SEEK_STEPS) * player.duration);
   });
   ui.volume.addEventListener("input", applyVolume);
+  ui.search.addEventListener("input", () => songList.filter(matcher(ui.search.value)));
   ui.exportBtn.addEventListener("click", exportMp3);
   document.addEventListener("keydown", (e) => {
     if (e.code === "Space" && e.target === document.body && !ui.play.disabled) { e.preventDefault(); togglePlay(); }
@@ -361,7 +459,7 @@ function createSwitches() {
   const remember = (key) => (on) => localStorage.setItem(key, on ? "1" : "0");
   switches = {
     max: new LeverSwitch($("max"), applyMaxMode),
-    shuffle: new LeverSwitch($("shuffle"), remember(STORE.shuffle)),
+    shuffle: new LeverSwitch($("shuffle"), (on) => { remember(STORE.shuffle)(on); showQueue(); }),
     loop: new LeverSwitch($("loop"), remember(STORE.loop)),
   };
 }
@@ -393,19 +491,29 @@ async function init() {
   recorder = new Recorder(ctx, chain.output, setStatus);
   meter = new VuMeter($("vu"), [chain.nodes.left, chain.nodes.right]);
   speaker = new AsciiSpeaker($("speaker"));
-  songList = new SongList({ onPick: pickSong, onChosen: showChosen });
+  waveform = new Waveform($("wave"), { onSeek: (time) => player.seek(time) });
+  analyzer = new Analyzer($("analyzer"));
+  counters = { plays: new Odometer($("plays")), hours: new Odometer($("hours")), minutes: new Odometer($("minutes")) };
+  queueList = new QueueList({
+    onPlay: async (index) => { await ctx.resume(); playNext({ play: true }, index); },
+    onPlace: placeInQueue,
+    onRemove: (id) => { queue.remove(id); showQueue(); },
+  });
+  songList = new SongList({ onPick: pickSong, onChosen: showChosen, onQueue: (id) => placeInQueue([id]) });
   folders = new FolderList({ onSelect: selectFolders, onBrowse: showSongs, onFile: fileSongs, onCreate: createFolder });
   folders.fileBtn.addEventListener("click", () => setFiling(!folders.filing));
-  presets = new PresetBar({ read: readSettings, apply: applyPreset });
   createKnobs(state.levels.constants);
   bindEvents();
   restore();
   requestAnimationFrame(tick);
-  presets.load();
   try {
+    const session = loadSession();
+    if (session.queue) queue.restore(session.queue);
     await refreshLibrary();
-    if (state.songs.length) await selectSong((visibleSongs()[0] ?? state.songs[0]).id);
-    else ui.lcdTitle.textContent = "Aucun son";
+    const last = state.songs.find((s) => s.id === session.songId);
+    if (last) await selectSong(last.id, { at: session.position });
+    else if (state.songs.length) await selectSong((visibleSongs()[0] ?? state.songs[0]).id);
+    else showTitle("Aucun son");
   } catch (e) { explain("Chargement impossible", e); }
 }
 

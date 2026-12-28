@@ -35,14 +35,6 @@ export class Knob {
     if (notify) this.onChange(q);
   }
 
-  /** Rappel d'un preset : le bouton tourne jusqu'à sa position au lieu de sauter. */
-  glideTo(v) {
-    const before = this.value;
-    this.el.classList.add("is-gliding");
-    this.set(v);
-    if (this.value === before) this.el.classList.remove("is-gliding");
-  }
-
   setRange(min, max, ticks) {
     Object.assign(this, { min, max, ticks });
     this.value = clamp(this.value, min, max);
@@ -51,13 +43,11 @@ export class Knob {
   }
 
   bind() {
-    this.cap.addEventListener("transitionend", () => this.el.classList.remove("is-gliding"));
     let dragFraction = 0;
     let lastY = 0;
     this.el.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
       e.preventDefault();
-      this.el.classList.remove("is-gliding");
       this.el.focus();
       this.el.setPointerCapture(e.pointerId);
       dragFraction = this.fraction();

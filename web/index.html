@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#303135">
 <title>Bass Lab</title>
 <link rel="icon" href="data:,">
-<link rel="preload" href="/fonts/barlow-condensed-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/shrikhand-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/console.css">
 <link rel="stylesheet" href="/controls.css">
 <script src="/console.js" type="module"></script>
@@ -45,18 +45,21 @@
       <button class="key key-small" id="addBtn" type="button"><svg aria-hidden="true"><use href="#i-plus"/></svg>Ajouter</button>
       <input id="file" type="file" multiple accept=".wav,.mp3,.m4a,.flac,.ogg,.aac,audio/*" hidden>
     </div>
+    <input class="text-field search" id="search" type="search" autocomplete="off" aria-label="Chercher un son" placeholder="Chercher">
     <ol class="songs" id="songs"></ol>
   </section>
 
   <section class="display" aria-label="Afficheur">
     <div class="lcd">
-      <p class="lcd-title" id="lcdTitle">—</p>
-      <p class="lcd-row">
-        <span id="time">0:00 / 0:00</span>
-        <span id="lcdSpeed">×1</span>
-        <span id="lcdPitch">+0.0 ST</span>
-      </p>
-      <p class="lcd-status" id="status" role="status"></p>
+      <p class="lcd-top"><span class="lcd-status" id="status" role="status"></span><span id="lcdArtist"></span><span id="lcdPlace"></span></p>
+      <p class="lcd-title"><span id="lcdTitle">—</span></p>
+      <div class="lcd-main">
+        <p class="lcd-time"><span class="lcd-big" id="time">0:00</span><span class="lcd-side"><span id="duration">0:00</span><span id="lcdPitch" title="Hauteur, en demi-tons" hidden></span></span></p>
+        <p class="lcd-tempo">
+          <span class="beat-lamps" id="beatLamps" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+          <span class="lcd-big" id="bpm">---</span><span class="lcd-side">BPM</span>
+        </p>
+      </div>
     </div>
   </section>
 
@@ -71,7 +74,6 @@
       <button class="key" id="stop" type="button" aria-label="Stop" disabled><svg aria-hidden="true"><use href="#i-stop"/></svg></button>
       <button class="key" id="next" type="button" aria-label="Son suivant" disabled><svg aria-hidden="true"><use href="#i-next"/></svg></button>
     </div>
-    <input class="tape" id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Position" disabled>
     <div class="modes">
       <div class="mode" id="shuffle">
         <span class="switch"><canvas aria-hidden="true"></canvas><button type="button" role="switch" aria-checked="false" aria-labelledby="shuffleLabel"></button></span>
@@ -84,21 +86,32 @@
     </div>
   </section>
 
-  <section class="presets" aria-labelledby="presetsLabel">
-    <h2 class="engrave" id="presetsLabel">Presets</h2>
-    <div class="preset-keys" id="presetKeys"></div>
-    <div class="preset-actions" id="presetActions">
-      <button class="key key-small" id="presetDelete" type="button" disabled>Supprimer</button>
-      <button class="key key-small" id="presetNew" type="button"><svg aria-hidden="true"><use href="#i-plus"/></svg>Nouveau preset</button>
+  <div class="wave" id="wave">
+    <canvas class="wave-zoom" aria-hidden="true"></canvas>
+    <div class="wave-track">
+      <canvas aria-hidden="true"></canvas>
+      <input id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Position" disabled>
+      <output class="wave-hint" aria-hidden="true" hidden></output>
     </div>
-    <form class="preset-form" id="presetForm" hidden>
-      <label class="engrave" for="presetName">Nom du preset</label>
-      <input class="text-field" id="presetName" type="text" maxlength="32" autocomplete="off" required>
-      <button class="key key-small" id="presetSave" type="submit">Enregistrer</button>
-      <button class="key key-small" id="presetCancel" type="button">Annuler</button>
-    </form>
-    <p class="preset-note" id="presetNote" role="status"></p>
-  </section>
+  </div>
+
+  <div class="rack">
+    <section class="queue" aria-labelledby="queueLabel">
+      <h2 class="engrave" id="queueLabel">À suivre</h2>
+      <ol id="queue"></ol>
+    </section>
+    <div class="glass" aria-hidden="true"><canvas id="analyzer"></canvas></div>
+    <section class="counters" aria-label="Compteurs">
+      <div class="counter">
+        <span class="odometer" id="plays" data-digits="4"></span>
+        <span class="engrave">Écoutes</span>
+      </div>
+      <div class="counter">
+        <span class="counter-time"><span class="odometer" id="hours" data-digits="4"></span><span class="odometer is-red" id="minutes" data-digits="2"></span></span>
+        <span class="counter-units"><span class="engrave">Heures</span><span class="engrave">Min</span></span>
+      </div>
+    </section>
+  </div>
 
   <section class="channels" aria-label="Effets">
     <div class="mains">
@@ -144,6 +157,7 @@
     </div>
     <div class="max-unit" id="max">
       <span class="switch switch-guarded">
+        <span class="grille" aria-hidden="true"></span>
         <canvas aria-hidden="true"></canvas>
         <button type="button" role="switch" aria-checked="false" aria-labelledby="maxLabel" disabled></button>
         <button class="cover" type="button" aria-expanded="false" aria-label="Capot du mode Max"></button>
