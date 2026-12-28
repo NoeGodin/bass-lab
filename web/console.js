@@ -1,7 +1,7 @@
 import { Analyzer } from "./analyzer.js";
 import { AsciiSpeaker } from "./ascii-speaker.js";
 import { pulseAt } from "./beat.js";
-import { $, api, fmt, postJson, splitTitle } from "./dom.js";
+import { $, api, fmt, postJson, setText, splitTitle, usesSpace } from "./dom.js";
 import { EffectsChain } from "./effects-chain.js";
 import { FolderList, ROOT_LABEL } from "./folder-list.js";
 import { Knob, levelTicks, speedTicks } from "./knob.js";
@@ -401,8 +401,8 @@ function showPosition() {
     if (!state.seeking) ui.seek.value = String(Math.round((p / player.duration) * SEEK_STEPS));
     const shown = state.seeking ? (ui.seek.value / SEEK_STEPS) * player.duration : player.heardPosition;
     waveform.update(shown, player.duration, player.speed);
-    ui.time.textContent = fmt(p / player.speed);
-    ui.duration.textContent = `/ ${fmt(player.duration / player.speed)}`;
+    setText(ui.time, fmt(p / player.speed));
+    setText(ui.duration, `/ ${fmt(player.duration / player.speed)}`);
   }
 }
 
@@ -451,7 +451,9 @@ function bindEvents() {
   ui.search.addEventListener("input", () => songList.filter(matcher(ui.search.value)));
   ui.exportBtn.addEventListener("click", exportMp3);
   document.addEventListener("keydown", (e) => {
-    if (e.code === "Space" && e.target === document.body && !ui.play.disabled) { e.preventDefault(); togglePlay(); }
+    if (e.code !== "Space" || usesSpace(e.target)) return;
+    e.preventDefault();
+    if (!e.repeat && !ui.play.disabled) togglePlay();
   });
 }
 
