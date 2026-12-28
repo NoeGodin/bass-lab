@@ -13,6 +13,7 @@ import { QueueList } from "./queue-list.js";
 import { Queue } from "./queue.js";
 import { Recorder } from "./recorder.js";
 import { NO_RHYTHM } from "./rhythm.js";
+import { RhythmAnalyst } from "./rhythm-analyst.js";
 import { matcher } from "./search.js";
 import { loadSession, saveSession } from "./session.js";
 import { SongList } from "./song-list.js";
@@ -36,11 +37,14 @@ const ui = {
 };
 
 const ctx = new AudioContext();
-const analyst = new Worker("/rhythm-worker.js", { type: "module" });
+const analyst = new RhythmAnalyst({
+  onRhythm: showRhythm,
+  onError: (e) => setStatus(`Rythme introuvable : ${e.message || "analyse arrêtée"}`, "err"),
+});
 const knobs = {};
 const queue = new Queue();
 const listening = new Listening();
-const state = { levels: null, songs: [], current: null, loads: 0, playWhenReady: false, seeking: false, frameAt: 0,
+const state = { levels: null, songs: [], current: null, loading: null, playWhenReady: false, seeking: false, frameAt: 0,
   countedAt: 0, wasPlaying: false };
 let chain, player, recorder, songList, folders, meter, speaker, waveform, analyzer, queueList, counters, switches;
 
@@ -166,12 +170,6 @@ function enableTransport() {
   ui.prev.disabled = ui.next.disabled = !state.current;
 }
 
-/** Cherche la pulsation et les coups du morceau en arrière-plan ; l'enceinte danse dès la réponse, la lecture n'attend pas. */
-function findBeats(buffer, load) {
-  const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i).slice());
-  analyst.postMessage({ load, channels, sampleRate: buffer.sampleRate }, channels.map((c) => c.buffer));
-}
-
 /** La taille du titre s'accorde à sa longueur (voir `.lcd-title`). */
 function showTitle(title) {
   ui.lcdTitle.textContent = title;
@@ -191,10 +189,14 @@ function showPlace() {
   ui.lcdPlace.textContent = [state.current.folder, rank].filter(Boolean).join("  ");
 }
 
+/** Un nouveau choix annule le chargement et l'analyse en cours. L'enceinte danse dès que le rythme est trouvé, la lecture n'attend pas. */
 async function selectSong(id, { play = player.playing || state.playWhenReady, at = 0 } = {}) {
   const song = state.songs.find((s) => s.id === id);
   if (!song) return;
-  const load = ++state.loads;
+  state.loading?.abort();
+  analyst.cancel();
+  state.loading = new AbortController();
+  const { signal } = state.loading;
   player.pause(0);
   player.buffer = null;
   Object.assign(state, { current: song, playWhenReady: play });
@@ -206,17 +208,17 @@ async function selectSong(id, { play = player.playing || state.playWhenReady, at
   showSong(song);
   setStatus("Chargement…");
   try {
-    const res = await fetch(`/api/audio?id=${encodeURIComponent(id)}`);
+    const res = await fetch(`/api/audio?id=${encodeURIComponent(id)}`, { signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const buffer = await ctx.decodeAudioData(await res.arrayBuffer());
-    if (state.loads !== load) return;
+    if (signal.aborted) return;
     player.buffer = buffer;
     player.seek(Math.min(at, buffer.duration));
-    findBeats(buffer, load);
+    analyst.analyze(buffer);
     setStatus("");
     if (state.playWhenReady) player.start();
   } catch (e) {
-    if (state.loads !== load) return;
+    if (signal.aborted) return;
     setStatus(`Lecture impossible : ${e.message}`, "err");
   }
   state.playWhenReady = false;
@@ -429,8 +431,6 @@ function tick(now) {
 }
 
 function bindEvents() {
-  analyst.addEventListener("message", ({ data }) => { if (data.load === state.loads) showRhythm(data.rhythm); });
-  analyst.addEventListener("error", (e) => setStatus(`Rythme introuvable : ${e.message || "analyse arrêtée"}`, "err"));
   addEventListener("pagehide", keepSession);
   ui.addBtn.addEventListener("click", () => ui.file.click());
   ui.file.addEventListener("change", () => {
