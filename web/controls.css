@@ -299,10 +299,10 @@ body.is-playing .key-led { background: var(--led-green); box-shadow: 0 0 8px rgb
 .vu-tick.hot, .vu-arc.hot { stroke: #c4170c; }
 .vu-arc { fill: none; stroke: var(--vu-ink); stroke-width: 1.4; }
 .vu-arc.hot { stroke-width: 4; }
-.vu-label { font-family: var(--font-label); font-size: 11px; font-weight: 700; fill: var(--vu-ink); text-anchor: middle; }
+.vu-label { font-family: var(--font-label); font-size: 13px; font-weight: 700; fill: var(--vu-ink); text-anchor: middle; }
 .vu-label.hot { fill: #c4170c; }
 .vu-needle { stroke: #1a1410; stroke-width: 1.6; stroke-linecap: round; }
-.peak { position: absolute; right: 12px; bottom: 9px; display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 14px; color: var(--vu-ink); }
+.peak { position: absolute; right: 9px; bottom: 5px; display: flex; align-items: center; gap: 5px; font-weight: 700; font-size: 13px; color: var(--vu-ink); }
 .led.is-on {
   background: radial-gradient(circle at 35% 30%, #ffd2cc, var(--led-red) 45%, #7e0d06);
   box-shadow: 0 0 10px 2px rgb(255 59 44 / 0.65);

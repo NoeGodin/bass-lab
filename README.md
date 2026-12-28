@@ -68,7 +68,14 @@ le levier ; refermer le capot le coupe) ; en ligne de commande, les niveaux 11-2
   (un nom déjà pris remplace le preset). Stockés dans `library/effect_presets.json`, 64 maximum.
   Un preset au-delà des plages standard active le mode Max.
 - Changer de son garde les réglages ; la lecture continue si elle était lancée.
-- VU-mètre et voyant Peak : niveau du son rendu.
+- VU-mètre : niveau moyen du son rendu (les deux canaux réunis), de -30 à 0 dB pleine échelle.
+  Voyant Peak : aiguille dans le rouge, au-dessus de -1 dB.
+- Écran ASCII : une enceinte 3D qui danse sur la pulsation du morceau, à la vitesse du bouton Vitesse. Les battements
+  sont repérés d'avance sur le son entier (`web/rhythm.js`, méthode Ellis 2007), et le retard du casque est compensé.
+  Une onde blanche part au sol à chaque battement. Chaque effet a sa couleur et ils se combinent. Bass (rouge) : sauts
+  plus hauts, membrane rougeoyante, ondes rouges et plus fortes. Reverb (cyan à violet) : un halo quitte la silhouette
+  et s'éteint au loin, et répète les ondes. Muffle (bleu) : l'eau monte avec le niveau et brouille ce qu'elle couvre.
+  Image fixe si le système demande de réduire les animations.
 
 Les paramètres de chaque niveau sont définis une seule fois dans `effects.py` ;
 l'interface les récupère via `/api/levels`, l'aperçu et l'export sont donc identiques.

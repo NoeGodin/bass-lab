@@ -1,3 +1,4 @@
+import { AsciiSpeaker } from "./ascii-speaker.js";
 import { $, api, fmt, postJson } from "./dom.js";
 import { EffectsChain } from "./effects-chain.js";
 import { FolderList, ROOT_LABEL } from "./folder-list.js";
@@ -14,8 +15,7 @@ const STORE = { volume: "bass-lab.volume", max: "bass-lab.max", shuffle: "bass-l
 const LEVEL_KNOBS = ["bass", "reverb", "muffle"];
 const SEEK_STEPS = 1000;
 const RESTART_AFTER_S = 3;
-const PEAK_LEVEL = 0.95;
-const PEAK_HOLD_MS = 160;
+const MAX_FRAME_S = 0.1;
 
 const ui = {
   power: $("power"), maxLamp: $("maxLamp"), lcdTitle: $("lcdTitle"), time: $("time"), lcdSpeed: $("lcdSpeed"),
@@ -25,10 +25,11 @@ const ui = {
 };
 
 const ctx = new AudioContext();
+const analyst = new Worker("/rhythm-worker.js", { type: "module" });
 const knobs = {};
 const queue = new Queue();
-const state = { levels: null, songs: [], current: null, loads: 0, playWhenReady: false, seeking: false, peakUntil: 0 };
-let chain, player, recorder, presets, songList, folders, meters, switches;
+const state = { levels: null, songs: [], current: null, loads: 0, playWhenReady: false, seeking: false, frameAt: 0 };
+let chain, player, recorder, presets, songList, folders, meter, speaker, switches;
 
 function setStatus(msg, kind = "") { ui.status.textContent = ui.status.title = msg; ui.status.className = `lcd-status ${kind}`; }
 
@@ -42,6 +43,7 @@ function applyReverb(level) {
 
 function applySpeed(value) {
   player.setSpeed(value);
+  chain.setBeatSpeed(value);
   ui.lcdSpeed.textContent = `×${value}`;
   const semis = 12 * Math.log2(value);
   ui.lcdPitch.textContent = `${semis >= 0 ? "+" : ""}${semis.toFixed(1)} ST`;
@@ -121,6 +123,12 @@ function enableTransport() {
   ui.prev.disabled = ui.next.disabled = !state.current;
 }
 
+/** Cherche la pulsation du morceau en arrière-plan ; l'enceinte danse dès la réponse, la lecture n'attend pas. */
+function findBeats(buffer, load) {
+  const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i).slice());
+  analyst.postMessage({ load, channels, sampleRate: buffer.sampleRate }, channels.map((c) => c.buffer));
+}
+
 async function selectSong(id, { play = player.playing || state.playWhenReady } = {}) {
   const song = state.songs.find((s) => s.id === id);
   if (!song) return;
@@ -129,6 +137,7 @@ async function selectSong(id, { play = player.playing || state.playWhenReady } =
   player.buffer = null;
   Object.assign(state, { current: song, playWhenReady: play });
   enableTransport();
+  speaker.beats = [];
   songList.mark(id);
   ui.lcdTitle.textContent = song.title;
   setStatus("Chargement…");
@@ -138,6 +147,7 @@ async function selectSong(id, { play = player.playing || state.playWhenReady } =
     const buffer = await ctx.decodeAudioData(await res.arrayBuffer());
     if (state.loads !== load) return;
     player.buffer = buffer;
+    findBeats(buffer, load);
     setStatus("");
     if (state.playWhenReady) player.start(0);
   } catch (e) {
@@ -302,14 +312,18 @@ function tick(now) {
     if (!state.seeking) ui.seek.value = String(Math.round((p / player.duration) * SEEK_STEPS));
     ui.time.textContent = `${fmt(p / player.speed)} / ${fmt(player.duration / player.speed)}`;
   }
-  const peak = Math.max(...meters.map((m) => m.update(player.playing)));
-  if (peak >= PEAK_LEVEL) state.peakUntil = now + PEAK_HOLD_MS;
-  ui.peakLed.classList.toggle("is-on", now < state.peakUntil);
+  const dt = Math.min((now - state.frameAt) / 1000, MAX_FRAME_S);
+  state.frameAt = now;
+  meter.update(player.playing, dt);
+  ui.peakLed.classList.toggle("is-on", meter.isHot);
+  speaker.update(player.playing, dt, player.heardPosition, readSettings());
   recorder.tick();
   requestAnimationFrame(tick);
 }
 
 function bindEvents() {
+  analyst.addEventListener("message", ({ data }) => { if (data.load === state.loads) speaker.beats = data.beats; });
+  analyst.addEventListener("error", (e) => setStatus(`Rythme introuvable : ${e.message || "analyse arrêtée"}`, "err"));
   ui.addBtn.addEventListener("click", () => ui.file.click());
   ui.file.addEventListener("change", () => {
     const files = [...ui.file.files];
@@ -363,7 +377,8 @@ async function init() {
   chain = new EffectsChain(ctx, state.levels);
   player = new Player(ctx, chain.input, { onEnded: trackEnded, onState: showPlaying });
   recorder = new Recorder(ctx, chain.output, setStatus);
-  meters = [new VuMeter($("vuLeft"), chain.nodes.left), new VuMeter($("vuRight"), chain.nodes.right)];
+  meter = new VuMeter($("vu"), [chain.nodes.left, chain.nodes.right]);
+  speaker = new AsciiSpeaker($("speaker"), chain.nodes.beat);
   songList = new SongList({ onPick: pickSong, onChosen: showChosen });
   folders = new FolderList({ onSelect: selectFolders, onBrowse: showSongs, onFile: fileSongs, onCreate: createFolder });
   folders.fileBtn.addEventListener("click", () => setFiling(!folders.filing));

@@ -58,12 +58,9 @@
       </p>
       <p class="lcd-status" id="status" role="status"></p>
     </div>
-    <div class="meters" aria-hidden="true">
-      <div class="vu-face"><svg id="vuLeft" viewBox="0 0 200 118"></svg><span class="vu-mark">G</span></div>
-      <div class="vu-face"><svg id="vuRight" viewBox="0 0 200 118"></svg><span class="vu-mark">D</span>
-        <span class="peak"><span class="led" id="peakLed"></span>Peak</span></div>
-    </div>
   </section>
+
+  <div class="scope" aria-hidden="true"><canvas id="speaker"></canvas></div>
 
   <section class="deck" aria-label="Lecture">
     <div class="transport">
@@ -141,6 +138,10 @@
   </section>
 
   <aside class="master" aria-label="Sortie">
+    <div class="vu-face" aria-hidden="true">
+      <svg id="vu" viewBox="0 0 200 118"></svg><span class="vu-mark">dB</span>
+      <span class="peak"><span class="led" id="peakLed"></span>Peak</span>
+    </div>
     <div class="max-unit" id="max">
       <span class="switch switch-guarded">
         <canvas aria-hidden="true"></canvas>

@@ -12,6 +12,12 @@ export class Player {
     return Math.min(this.offset + (this.ctx.currentTime - this.anchor) * this.speed, this.duration);
   }
 
+  /** Position entendue : le son met un moment à sortir, surtout avec un casque Bluetooth. */
+  get heardPosition() {
+    const latency = this.ctx.outputLatency || this.ctx.baseLatency || 0;
+    return this.playing ? Math.max(0, this.position - latency * this.speed) : this.position;
+  }
+
   setSpeed(value) {
     this.offset = this.position;
     this.anchor = this.ctx.currentTime;

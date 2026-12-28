@@ -4,6 +4,17 @@ export const $ = (id) => document.getElementById(id);
 export const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 export const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
+/** Niveau efficace de plusieurs canaux : moyenne des énergies, deux canaux en opposition ne s'annulent pas. */
+export function rms(channels) {
+  let sum = 0;
+  let count = 0;
+  for (const samples of channels) {
+    for (const s of samples) sum += s * s;
+    count += samples.length;
+  }
+  return Math.sqrt(sum / count);
+}
+
 export const polar = (cx, cy, r, deg) => {
   const a = (deg * Math.PI) / 180;
   return [cx + r * Math.sin(a), cy - r * Math.cos(a)];
