@@ -27,8 +27,10 @@ def probe(path: Path) -> tuple[int, float]:
     return int(out[0]), float(out[1])
 
 
-def default_output(source: Path, s: Settings) -> Path:
-    name = f"{source.stem}_x{s.speed:g}_b{s.bass}_r{s.reverb}_m{s.muffle}.mp3"
+def default_output(source: Path, s: Settings, folder: str = "") -> Path:
+    """Le dossier entre dans le nom : deux sons de même titre ne s'écrasent pas."""
+    place = f" [{folder}]" if folder else ""
+    name = f"{source.stem}{place}_x{s.speed:g}_b{s.bass}_r{s.reverb}_m{s.muffle}.mp3"
     return EXPORTS_DIR / name
 
 

@@ -26,12 +26,30 @@ CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'
        "img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
 
 
+EXPORT_ERRORS = (subprocess.CalledProcessError, OSError, ValueError)
+
+
+def export_failure(exc: Exception) -> str:
+    """Message pour l'interface ; le détail va dans le terminal."""
+    detail = getattr(exc, "stderr", None) or exc
+    print(f"Export échoué : {detail.decode(errors='replace') if isinstance(detail, bytes) else detail}")
+    if isinstance(exc, FileNotFoundError) and exc.filename in ("ffmpeg", "ffprobe"):
+        return f"{exc.filename} introuvable : brew install ffmpeg"
+    return "Export échoué (voir le terminal)"
+
+
 def static_files() -> dict[str, Path]:
     return {"/" + f.relative_to(WEB).as_posix(): f
             for f in WEB.rglob("*") if f.is_file() and f.suffix in STATIC_TYPES}
 
 
 class Handler(BaseHTTPRequestHandler):
+    def handle(self) -> None:
+        try:
+            super().handle()
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # La page a annulé sa demande : changement de son, rechargement.
+
     def _send(self, status: int, body: bytes, ctype: str, cache: str = "no-store") -> None:
         self.send_response(status)
         self.send_header("Content-Type", ctype)
@@ -103,6 +121,8 @@ class Handler(BaseHTTPRequestHandler):
         if length <= 0 or length > MAX_UPLOAD:
             return self._error(413, "Corps vide ou trop gros (max 300 Mo)")
         body = self.rfile.read(length)
+        if len(body) < length:
+            return self._error(400, "Envoi interrompu")
         if url.path == "/api/upload":
             query = parse_qs(url.query)
             return self._upload(query.get("filename", [""])[0], query.get("folder", [library.ROOT_FOLDER])[0], body)
@@ -162,10 +182,9 @@ class Handler(BaseHTTPRequestHandler):
         if not song:
             return self._error(404, "Son inconnu")
         try:
-            out = render.render(song["path"], settings)
-        except subprocess.CalledProcessError as exc:
-            print(f"Export échoué : {exc.stderr}")
-            return self._error(500, "Export échoué (voir le terminal)")
+            out = render.render(song["path"], settings, render.default_output(song["path"], settings, song["folder"]))
+        except EXPORT_ERRORS as exc:
+            return self._error(500, export_failure(exc))
         self._ok({"file": str(out.relative_to(ROOT))})
 
     def _record(self, body: bytes) -> None:
@@ -173,9 +192,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(400, "WAV attendu")
         try:
             out = render.encode_recording(body)
-        except subprocess.CalledProcessError as exc:
-            print(f"Export du mix échoué : {exc.stderr.decode(errors='replace')}")
-            return self._error(500, "Export échoué (voir le terminal)")
+        except EXPORT_ERRORS as exc:
+            return self._error(500, export_failure(exc))
         self._ok({"file": str(out.relative_to(ROOT))})
 
     def log_message(self, fmt: str, *args: object) -> None:
@@ -185,4 +203,7 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     print(f"Ouvre http://{HOST}:{PORT}  (Ctrl+C pour arrêter)")
-    ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
+    try:
+        ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
+    except KeyboardInterrupt:
+        print()

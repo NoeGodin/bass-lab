@@ -55,6 +55,10 @@ class RenderTest(unittest.TestCase):
         name = render.default_output(Path("x/Mon son.wav"), Settings(speed=1.3, bass=2, reverb=3, muffle=4)).name
         self.assertEqual(name, "Mon son_x1.3_b2_r3_m4.mp3")
 
+    def test_same_title_in_two_folders_gives_two_exports(self):
+        names = {render.default_output(Path("x/Mon son.wav"), Settings(), folder).name for folder in ("", "bass", "baka")}
+        self.assertEqual(len(names), 3)
+
     def test_missing_source_raises(self):
         with self.assertRaises(FileNotFoundError):
             render.render(self.tmp / "absent.wav", Settings())
