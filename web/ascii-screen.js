@@ -15,6 +15,8 @@ export class AsciiScreen {
     this.tonePen = this.tones.getContext("2d");
     this.pixels = this.tonePen.createImageData(COLS, ROWS);
     this.image = null;
+    this.isOffscreen = false;
+    new IntersectionObserver((entries) => { this.isOffscreen = !entries.at(-1).isIntersecting; }).observe(canvas);
     new ResizeObserver(() => this.fit()).observe(canvas);
     document.fonts.load(`16px ${FONT}`).then(() => this.fit());
   }

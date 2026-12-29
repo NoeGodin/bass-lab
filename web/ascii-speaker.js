@@ -101,7 +101,7 @@ export class AsciiSpeaker {
     this.time += songDt;
     this.elapsed += dt;
     if (this.elapsed < FRAME_S) return;
-    this.draw(size, sound, this.elapsed * speed);
+    if (!this.screen.isOffscreen) this.draw(size, sound, this.elapsed * speed);
     this.elapsed %= FRAME_S;
   }
 
