@@ -5,7 +5,7 @@ import { NO_RHYTHM } from "../web/rhythm.js";
 import { addAura, addRipples, addWater, blankAura, stepAura, waterSurface } from "../web/speaker-effects.js";
 import { COLS, ROWS, drawSpeaker, lightAt, toLines } from "../web/speaker-render.js";
 
-const REST = { angle: 0.6, push: 0, roll: 0, hop: 0, squash: 0, level: 0, heat: 0, spark: 0 };
+const REST = { angle: 0.6, push: 0, roll: 0, hop: 0, squash: 0, level: 0, heat: 0 };
 const SIZE = danceSize(1, 0);
 const HEAVY = danceSize(1, 1);
 const wave = (change) => ({ kind: "low", age: 0.2, life: 1, strength: 1, heat: 1, ...change });
@@ -43,7 +43,7 @@ test("à tous les angles et dans toutes les poses : grille pleine, bords libres,
 
 test("rotation, membrane, déhanché, saut, tassement et voyants et lueur changent l'image", () => {
   const rest = drawSpeaker(REST);
-  for (const move of [{ angle: 1 }, { push: 1 }, { roll: 0.2 }, { hop: 0.2 }, { squash: 0.1 }, { level: 1 }, { heat: 1 }, { spark: 1 }]) {
+  for (const move of [{ angle: 1 }, { push: 1 }, { roll: 0.2 }, { hop: 0.2 }, { squash: 0.1 }, { level: 1 }, { heat: 1 }]) {
     assert.notDeepEqual(drawSpeaker({ ...REST, ...move }), rest);
   }
 });

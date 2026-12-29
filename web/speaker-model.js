@@ -1,8 +1,7 @@
 /**
  * Géométrie de l'enceinte : un nuage de points. Chaque point porte sa normale (nx, ny, nz), sa couleur (`paint`),
  * son éclat (`gloss`), la course de membrane qu'il suit (`travel`), un seuil de voyant (`led`, 0 = aucun)
- * la part de lueur rouge qu'il prend quand la basse pousse (`heat`)
- * et celle d'éclat blanc qu'il prend sur les aigus (`spark`, tweeter seul).
+ * et la part de lueur rouge qu'il prend quand la basse pousse (`heat`).
  */
 const BOX = { x: 0.66, y: 1, z: 0.52 };
 export const FLOOR_Y = -1.07;
@@ -30,9 +29,9 @@ export const LED_PAINT = { low: [0.25, 1, 0.4], mid: [1, 0.72, 0.12], high: [1, 
 
 /** Haut-parleurs : `side` 1 = face avant, -1 = radiateur passif au dos. */
 const DRIVERS = [
-  { side: 1, y: -0.2, r: 0.5, depth: 0.3, travel: 1, heat: 1, spark: 0 },
-  { side: 1, y: 0.65, r: 0.2, depth: 0.09, travel: 0, heat: 0, spark: 1 },
-  { side: -1, y: 0.32, r: 0.5, depth: 0.16, travel: -0.55, heat: 0.6, spark: 0 },
+  { side: 1, y: -0.2, r: 0.5, depth: 0.3, travel: 1, heat: 1 },
+  { side: 1, y: 0.65, r: 0.2, depth: 0.09, travel: 0, heat: 0 },
+  { side: -1, y: 0.32, r: 0.5, depth: 0.16, travel: -0.55, heat: 0.6 },
 ];
 
 const inBox = (u, v, halfU, halfV) => Math.abs(u) < halfU && Math.abs(v) < halfV;
@@ -108,7 +107,7 @@ function profile(t, rho, r, depth) {
   return { inset: depth * (CONE_T - t), slope: depth / r, paint: isRib ? PAINT.rib : PAINT.cone, gloss: 0.2 };
 }
 
-function driverPoints({ side, y, r, depth, travel, heat, spark }) {
+function driverPoints({ side, y, r, depth, travel, heat }) {
   const points = [];
   const rings = Math.ceil(r / STEP);
   for (let i = 0; i <= rings; i++) {
@@ -124,7 +123,7 @@ function driverPoints({ side, y, r, depth, travel, heat, spark }) {
       points.push({
         x: rho * c, y: y + rho * s, z: side * (BOX.z - inset),
         nx: (-slope * c) / len, ny: (-slope * s) / len, nz: side / len, paint, gloss, led: 0,
-        moves: travel !== 0 || t > CONE_T, travel: travel * TRAVEL * follow, heat: heat * (1 - 0.6 * t), spark,
+        moves: travel !== 0 || t > CONE_T, travel: travel * TRAVEL * follow, heat: heat * (1 - 0.6 * t),
       });
     }
   }

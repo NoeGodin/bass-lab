@@ -18,7 +18,6 @@ const FLIGHT = { full: 0.3, share: 0.6 };
 /** Même faible, un coup se voit ; même sans grosse caisse, elle se balance sur le temps. */
 const danceForce = (strength) => 0.35 + 0.65 * strength;
 const SWING_S = 0.25;
-const SPARK_S = 0.07;
 /** Rebond après un coup : grave, elle se tasse ; médium, elle s'étire, moins fort. */
 const BOUNCE = { decay: 8, turn: 20, mid: 0.6 };
 const ROLL_S = 0.07;
@@ -67,8 +66,8 @@ const SILENT = hitAt([], 0);
 
 /**
  * Enceinte qui tourne et danse sur un canvas de caractères. Chaque famille de sons a son geste : les graves la font sauter,
- * la tassent et lancent une onde ; voix, mélodie et caisse claire l'étirent et lancent une onde dorée ; les aigus allument
- * le tweeter ; la pulsation la balance d'un côté à l'autre.
+ * la tassent et lancent une onde ; voix, mélodie et caisse claire l'étirent et lancent une onde dorée ;
+ * la pulsation la balance d'un côté à l'autre.
  * Bass (rouge) : sauts, membrane rougeoyante, ondes rouges ; reverb (cyan à violet) : halo qui quitte la silhouette ;
  * muffle (bleu) : l'eau monte et brouille tout ce qu'elle couvre.
  * Tout est repéré d'avance dans le morceau (rhythm.js) : l'image suit le son entendu, retard du casque et Vitesse compris.
@@ -108,12 +107,12 @@ export class AsciiSpeaker {
 
   /** Ce qui sonne à `now` : derniers coups, pulsation, niveau du grave et ondes en cours. En pause, rien. */
   listen(playing, now) {
-    if (!playing) return { low: SILENT, mid: SILENT, pulse: null, level: 0, swing: 0, spark: 0, ripples: [] };
+    if (!playing) return { low: SILENT, mid: SILENT, pulse: null, level: 0, swing: 0, ripples: [] };
     const { beats, hits, levels, frameRate } = this.rhythm;
     const low = hitAt(hits.low, now);
     return {
       low, mid: hitAt(hits.mid, now), pulse: pulseAt(beats, now), level: levelAt(levels, frameRate, now),
-      swing: strike(low, SWING_S), spark: strike(hitAt(hits.high, now), SPARK_S),
+      swing: strike(low, SWING_S),
       ripples: ripplesAt(hits, now, this.amounts.bass, this.amounts.reverb),
     };
   }
@@ -124,10 +123,10 @@ export class AsciiSpeaker {
     return Math.abs(next - to) < SETTLED ? to : next;
   }
 
-  draw(size, { low, mid, level, swing, spark, ripples }, songDt) {
+  draw(size, { low, mid, level, swing, ripples }, songDt) {
     const { bass, reverb, muffle } = this.amounts;
     const body = drawSpeaker({
-      angle: this.angle, push: this.push, roll: this.roll, level, spark, heat: bass * swing,
+      angle: this.angle, push: this.push, roll: this.roll, level, heat: bass * swing,
       ...danceStep(low, mid, size),
     });
     this.aura = stepAura(this.aura, body, reverb, AURA_REST + (1 - AURA_REST) * swing, songDt);
