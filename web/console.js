@@ -3,7 +3,9 @@ import { AsciiSpeaker } from "./ascii-speaker.js";
 import { pulseAt } from "./beat.js";
 import { $, api, fmt, postJson, setText, splitTitle, usesSpace } from "./dom.js";
 import { EffectsChain } from "./effects-chain.js";
-import { FolderList, ROOT_LABEL } from "./folder-list.js";
+import { FilingMenu } from "./filing-menu.js";
+import { FolderList, ROOT_LABEL, shownFolders } from "./folder-list.js";
+import { bindFullscreen } from "./fullscreen.js";
 import { Knob, levelTicks, speedTicks } from "./knob.js";
 import { LeverSwitch } from "./lever-switch.js";
 import { Listening } from "./listening.js";
@@ -31,12 +33,18 @@ const LAMP_SHARE = 0.6;
 const ui = {
   power: $("power"), maxLamp: $("maxLamp"), lcdTitle: $("lcdTitle"), lcdArtist: $("lcdArtist"), lcdPlace: $("lcdPlace"), time: $("time"), duration: $("duration"),
   lcdPitch: $("lcdPitch"), status: $("status"), peakLed: $("peakLed"), volume: $("volume"), volumeVal: $("volumeVal"),
-  addBtn: $("addBtn"), file: $("file"), play: $("play"), playIcon: $("playIcon"), stop: $("stop"),
-  prev: $("prev"), next: $("next"), seek: $("seek"), exportBtn: $("export"),
+  addBtn: $("addBtn"), file: $("file"), stop: $("stop"),
+  // En double : la platine, puis le panneau sous l'enceinte en plein écran.
+  plays: [$("play"), $("nowPlay")], playIcons: [$("playIcon"), $("nowPlayIcon")],
+  prevs: [$("prev"), $("nowPrev")], nexts: [$("next"), $("nowNext")], seeks: [$("seek"), $("nowSeek")],
+  nowTitle: $("nowTitle"), nowArtist: $("nowArtist"), nowTime: $("nowTime"), nowLeft: $("nowLeft"), exportBtn: $("export"),
   bpm: $("bpm"), beatLamps: [...$("beatLamps").children], search: $("search"),
+  libraryLabel: $("libraryLabel"), choose: $("choose"), fileChosen: $("fileChosen"),
 };
 
 const ctx = new AudioContext();
+// iPhone : sans cela, le bouton silencieux coupe aussi la musique.
+if (navigator.audioSession) navigator.audioSession.type = "playback";
 const analyst = new RhythmAnalyst({
   onRhythm: showRhythm,
   onError: (e) => setStatus(`Rythme introuvable : ${e.message || "analyse arrêtée"}`, "err"),
@@ -44,9 +52,9 @@ const analyst = new RhythmAnalyst({
 const knobs = {};
 const queue = new Queue();
 const listening = new Listening();
-const state = { levels: null, songs: [], current: null, loading: null, playWhenReady: false, seeking: false, frameAt: 0,
+const state = { levels: null, songs: [], folders: [], current: null, loading: null, playWhenReady: false, seeking: null, frameAt: 0, seekStep: 0,
   countedAt: 0, wasPlaying: false };
-let chain, player, recorder, songList, folders, meter, speaker, waveform, analyzer, queueList, counters, switches;
+let chain, player, recorder, songList, folders, filing, meter, speaker, waveform, analyzer, queueList, counters, switches;
 
 function setStatus(msg, kind = "") { ui.status.textContent = ui.status.title = msg; ui.status.className = `lcd-status ${kind}`; }
 
@@ -159,27 +167,27 @@ function showPlaying(playing) {
   countListening();
   if (playing) queue.markHeard(state.current.id);
   document.body.classList.toggle("is-playing", playing);
-  ui.playIcon.setAttribute("href", playing ? "#i-pause" : "#i-play");
-  ui.play.setAttribute("aria-label", playing ? "Pause" : "Lecture");
+  for (const icon of ui.playIcons) icon.setAttribute("href", playing ? "#i-pause" : "#i-play");
+  for (const button of ui.plays) button.setAttribute("aria-label", playing ? "Pause" : "Lecture");
 }
 
 function enableTransport() {
   const ready = player.buffer !== null;
-  ui.play.disabled = ui.stop.disabled = ui.seek.disabled = !ready;
+  for (const control of [...ui.plays, ...ui.seeks, ui.stop]) control.disabled = !ready;
   ui.exportBtn.disabled = !ready || ui.exportBtn.hasAttribute("aria-busy");
-  ui.prev.disabled = ui.next.disabled = !state.current;
+  for (const button of [...ui.prevs, ...ui.nexts]) button.disabled = !state.current;
 }
 
 /** La taille du titre s'accorde à sa longueur (voir `.lcd-title`). */
 function showTitle(title) {
-  ui.lcdTitle.textContent = title;
+  ui.lcdTitle.textContent = ui.nowTitle.textContent = title;
   ui.lcdTitle.parentElement.style.setProperty("--letters", String(title.length));
 }
 
 function showSong(song) {
   const { artist, title } = splitTitle(song.title);
   showTitle(title);
-  ui.lcdArtist.textContent = artist;
+  ui.lcdArtist.textContent = ui.nowArtist.textContent = artist;
 }
 
 /** Dossier du son, et son rang dans ce qu'on écoute. */
@@ -205,6 +213,8 @@ async function selectSong(id, { play = player.playing || state.playWhenReady, at
   enableTransport();
   showRhythm(NO_RHYTHM);
   songList.mark(id);
+  // Pendant qu'on range, le passage au son suivant ne fait pas défiler la liste.
+  if (!songList.choosing && !filing.isOpen) songList.revealCurrent();
   showSong(song);
   setStatus("Chargement…");
   try {
@@ -239,10 +249,18 @@ function showQueue() {
 
 function placeInQueue(ids, index) {
   const songs = ids.filter((id) => id !== state.current?.id);
-  if (!songs.length) { setStatus("Ce son est déjà en lecture", "err"); return; }
+  if (!songs.length) { setStatus("Ce son est déjà en lecture", "err"); return false; }
   queue.add(songs, index);
   showQueue();
   if (!index) queueList.scrollToTop();
+  return true;
+}
+
+/** Bouton + d'un son : il passe juste après. */
+function queueNext(id) {
+  const isPlaced = placeInQueue([id]);
+  if (isPlaced) setStatus("Ajouté en tête de la file", "ok");
+  return isPlaced;
 }
 
 function playNext(options, index = 0) {
@@ -282,13 +300,16 @@ const explain = (what, e) => setStatus(e.status === 404 ? "Serveur pas à jour :
 
 function showSongs() {
   const text = state.songs.length ? "Aucun son dans cette sélection." : "Aucun son. Ajoute un fichier audio pour commencer.";
-  songList.show(state.songs.filter((s) => folders.displays(s)), text);
+  songList.show(visibleSongs(), text);
 }
 
-/** Relit la bibliothèque sans toucher à la lecture en cours. */
-async function refreshLibrary() {
+/** Relit la bibliothèque sans toucher à la lecture en cours. `moved` : sons déplacés, { ancien identifiant: nouveau }. */
+async function refreshLibrary(moved = {}) {
+  for (const holder of [queue, listening, songList, filing]) holder.renamed(moved);
   const data = await api("/api/library");
-  state.songs = data.songs;
+  const currentId = moved[state.current?.id] ?? state.current?.id;
+  Object.assign(state, { songs: data.songs, folders: data.folders });
+  state.current = data.songs.find((s) => s.id === currentId) ?? state.current;
   queue.keepOnly(data.songs.map((s) => s.id));
   folders.show(data.folders, data.songs);
   showSongs();
@@ -298,6 +319,8 @@ async function refreshLibrary() {
 /** À l'arrêt, le lecteur se place sur le premier son des dossiers choisis. */
 function selectFolders() {
   showSongs();
+  songList.scrollToTop();
+  songList.revealCurrent();
   showQueue();
   const songs = visibleSongs();
   if (player.playing || state.playWhenReady || !songs.length || songs.some((s) => s.id === state.current?.id)) return;
@@ -306,19 +329,24 @@ function selectFolders() {
 
 const folderLabel = (folder) => folder || ROOT_LABEL;
 
-/** Le rangement montre un seul dossier à la fois ; ce qui est écouté ne change pas. */
-function setFiling(on) {
-  folders.setFiling(on, state.current?.folder);
-  songList.setChoosing(on);
-  showSongs();
-  if (!on) setStatus("");
+function showChosen(choosing, n) {
+  ui.libraryLabel.textContent = choosing ? plural(n, "coché") : "Sons";
+  ui.choose.textContent = choosing ? "Fini" : "Cocher";
+  ui.choose.setAttribute("aria-pressed", String(choosing));
+  ui.addBtn.hidden = choosing;
+  ui.fileChosen.hidden = !choosing;
+  ui.fileChosen.disabled = !n;
 }
 
-function showChosen(choosing, n) {
-  $("libraryLabel").textContent = choosing ? plural(n, "coché") : "Sons";
-  if (!choosing) return;
-  folders.setChosenCount(n);
-  setStatus(n ? "Choisis le dossier d'arrivée" : `« ${folderLabel(folders.source)} » : coche des sons`);
+/** Un son coché se range avec tous les autres. */
+function openFiling(ids, anchor) {
+  const filed = ids.some((id) => songList.chosen.has(id)) ? songList.chosen : new Set(ids);
+  filing.open(state.songs.filter((s) => filed.has(s.id)), shownFolders(state.folders, state.songs), anchor);
+}
+
+/** Le menu rend le clavier à la ligne rangée, sauf si on a cliqué ailleurs. */
+function filingClosed(ids) {
+  if (document.activeElement === document.body) songList.focus(ids[0]);
 }
 
 /** Bilan d'un ajout ou d'un déplacement, doublons compris. */
@@ -328,21 +356,13 @@ function reportFiled(count, skipped, folder) {
   setStatus([done, skipped.length ? left : ""].filter(Boolean).join(", ") || "Rien à déplacer", count ? "ok" : "err");
 }
 
-/** `ids` null : les sons cochés. */
-async function fileSongs(ids, folder) {
-  const songs = ids ?? [...songList.chosen];
-  if (!songs.length) { setStatus("Coche d'abord des sons", "err"); return; }
+async function moveSongs(ids, folder) {
   try {
-    const { moved, skipped = [] } = await postJson("/api/songs/move", { ids: songs, folder });
-    queue.renamed(moved);
-    listening.renamed(moved);
-    const currentId = moved[state.current?.id] ?? state.current?.id;
-    await refreshLibrary();
-    state.current = state.songs.find((s) => s.id === currentId) ?? state.current;
-    songList.mark(currentId);
-    showQueue();
+    const { moved, skipped } = await postJson("/api/songs/move", { ids, folder });
+    await refreshLibrary(moved);
     reportFiled(Object.keys(moved).length, skipped, folder);
-  } catch (e) { explain("Rangement impossible", e); }
+    return true;
+  } catch (e) { explain("Rangement impossible", e); return false; }
 }
 
 async function createFolder(name) {
@@ -397,14 +417,34 @@ async function exportMp3() {
   }
 }
 
+const seekTime = (range) => (range.valueAsNumber / SEEK_STEPS) * player.duration;
+
+/** `--done` remplit la barre du plein écran. */
+function showSeek(step) {
+  if (step === state.seekStep) return;
+  state.seekStep = step;
+  for (const range of ui.seeks) {
+    range.value = String(step);
+    range.style.setProperty("--done", `${(100 * step) / SEEK_STEPS}%`);
+  }
+}
+
+function bindSeek(range) {
+  range.addEventListener("input", () => { state.seeking = range; showSeek(range.valueAsNumber); });
+  range.addEventListener("change", () => { state.seeking = null; player.seek(seekTime(range)); });
+}
+
 function showPosition() {
   if (player.buffer) {
     const p = player.position;
-    if (!state.seeking) ui.seek.value = String(Math.round((p / player.duration) * SEEK_STEPS));
-    const shown = state.seeking ? (ui.seek.value / SEEK_STEPS) * player.duration : player.heardPosition;
+    if (!state.seeking) showSeek(Math.round((p / player.duration) * SEEK_STEPS));
+    const shown = state.seeking ? seekTime(state.seeking) : player.heardPosition;
     waveform.update(shown, player.duration, player.speed);
     setText(ui.time, fmt(p / player.speed));
     setText(ui.duration, `/ ${fmt(player.duration / player.speed)}`);
+    const reached = state.seeking ? shown : p;
+    setText(ui.nowTime, fmt(reached / player.speed));
+    setText(ui.nowLeft, `-${fmt((player.duration - reached) / player.speed)}`);
   }
 }
 
@@ -438,22 +478,21 @@ function bindEvents() {
     ui.file.value = "";
     if (files.length) upload(files);
   });
-  ui.play.addEventListener("click", togglePlay);
+  for (const button of ui.plays) button.addEventListener("click", togglePlay);
   ui.stop.addEventListener("click", () => player.pause(0));
-  ui.next.addEventListener("click", () => playNext());
-  ui.prev.addEventListener("click", playPrevious);
-  ui.seek.addEventListener("input", () => { state.seeking = true; });
-  ui.seek.addEventListener("change", () => {
-    state.seeking = false;
-    player.seek((parseInt(ui.seek.value, 10) / SEEK_STEPS) * player.duration);
-  });
+  for (const button of ui.nexts) button.addEventListener("click", () => playNext());
+  for (const button of ui.prevs) button.addEventListener("click", playPrevious);
+  ui.seeks.forEach(bindSeek);
   ui.volume.addEventListener("input", applyVolume);
-  ui.search.addEventListener("input", () => songList.filter(matcher(ui.search.value)));
+  ui.search.addEventListener("input", () => { songList.filter(matcher(ui.search.value)); songList.revealCurrent(); });
+  ui.choose.addEventListener("click", () => songList.setChoosing(!songList.choosing));
+  ui.fileChosen.addEventListener("click", () => openFiling([...songList.chosen], ui.fileChosen));
   ui.exportBtn.addEventListener("click", exportMp3);
+  bindFullscreen($("scope"), $("fullscreen"), (e) => setStatus(`Plein écran impossible : ${e.message}`, "err"));
   document.addEventListener("keydown", (e) => {
     if (e.code !== "Space" || usesSpace(e.target)) return;
     e.preventDefault();
-    if (!e.repeat && !ui.play.disabled) togglePlay();
+    if (!e.repeat) togglePlay();
   });
 }
 
@@ -501,9 +540,9 @@ async function init() {
     onPlace: placeInQueue,
     onRemove: (id) => { queue.remove(id); showQueue(); },
   });
-  songList = new SongList({ onPick: pickSong, onChosen: showChosen, onQueue: (id) => placeInQueue([id]) });
-  folders = new FolderList({ onSelect: selectFolders, onBrowse: showSongs, onFile: fileSongs, onCreate: createFolder });
-  folders.fileBtn.addEventListener("click", () => setFiling(!folders.filing));
+  songList = new SongList({ onPick: pickSong, onChosen: showChosen, onQueue: queueNext, onFile: openFiling });
+  folders = new FolderList({ onSelect: selectFolders, onMove: moveSongs, onCreate: createFolder });
+  filing = new FilingMenu({ onMove: moveSongs, onClose: filingClosed });
   createKnobs(state.levels.constants);
   bindEvents();
   restore();

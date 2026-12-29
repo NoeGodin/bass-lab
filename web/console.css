@@ -58,7 +58,7 @@ body {
 /* La façade occupe toute la fenêtre. */
 .faceplate {
   display: grid;
-  grid-template-columns: clamp(230px, 22vw, 360px) minmax(0, 1fr) auto 190px;
+  grid-template-columns: clamp(240px, 26vw, 460px) minmax(0, 1fr) auto 190px;
   grid-template-rows: auto auto auto auto auto minmax(0, 1fr);
   grid-template-areas:
     "brand   display  scope    master"
@@ -103,8 +103,7 @@ body {
 .library h2, .queue h2 { font: 700 18px/1.2 var(--font-title); letter-spacing: 0; text-transform: none; }
 .library .key { font: 600 14px var(--font-list); letter-spacing: 0; text-transform: none; }
 .library-head .text-field { height: 34px; }
-#folderFile { width: 88px; justify-content: center; }
-#folderFile[aria-pressed="true"] { color: var(--led-green); }
+#choose[aria-pressed="true"] { color: var(--led-green); }
 .folders { flex: none; height: 138px; }
 .songs {
   flex: 1;
@@ -152,7 +151,9 @@ body {
 .songs li:not(.songs-empty), .folders li { border-bottom: 1px solid rgb(255 255 255 / 0.055); }
 /* Voyant en tiret, au milieu de la hauteur du titre. */
 .song { position: relative; flex: 1; min-width: 0; }
-.songs .song, .queue .song { padding-left: 28px; }
+.songs .song, .queue .song { padding-left: 24px; }
+/* Au survol, le titre se raccourcit : le bouton ne le recouvre pas. */
+.songs:not(.is-choosing) li:hover .song, .songs:not(.is-choosing) li:focus-within .song { padding-right: 40px; }
 .song::before, .folders .lamp {
   content: "";
   flex: none;
@@ -161,15 +162,50 @@ body {
   background: #3a4044;
   box-shadow: none;
 }
-.song::before { position: absolute; left: 9px; top: calc(50% - 2px); }
+.song::before { position: absolute; left: 6px; top: calc(50% - 2px); }
 .song[aria-current]::before, .queue .is-pinned .song::before { background: var(--gold); box-shadow: 0 1px 7px var(--gold); }
 .songs.is-choosing .song::before { display: none; }
 .folders button { display: flex; align-items: center; gap: 10px; padding: 5px 10px; }
 .folders button[aria-pressed="true"] { color: var(--gold-ink); font-weight: 600; }
 .folders button[aria-pressed="true"] .lamp { background: var(--gold); box-shadow: 0 1px 7px var(--gold); }
-.folders.is-moving button:not(:disabled), .folders button.is-target { background: rgb(95 224 122 / 0.12); color: var(--engrave); }
-.folders button:disabled { cursor: default; }
-.folders button:disabled:not([aria-pressed="true"]) { opacity: 0.4; }
+.folders button.is-target { background: rgb(95 224 122 / 0.12); color: var(--engrave); }
+
+.filing {
+  position: fixed;
+  inset: auto;
+  width: min(290px, 100vw - 16px);
+  max-height: min(520px, 100dvh - 16px);
+  margin: 0;
+  padding: 14px;
+  border: 0;
+  border-radius: 6px;
+  background: linear-gradient(180deg, var(--plate-hi), var(--plate));
+  box-shadow: 0 0 0 1px #0c0c0e, inset 0 1px 0 rgb(255 255 255 / 0.12), 0 14px 34px rgb(0 0 0 / 0.65);
+  color: var(--engrave);
+  font: 500 15px/1.35 var(--font-list);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.filing-title { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gold-ink); font-weight: 600; }
+.filing h3 { margin: 12px 0 6px; font: 700 15px/1.2 var(--font-title); }
+.filing-folders { display: grid; border-radius: 6px; background: var(--well); padding: 4px; }
+.filing-folders button {
+  padding: 6px 10px 6px 34px;
+  border: 0;
+  border-radius: 4px;
+  background: radial-gradient(circle at 18px 50%, #2c2c2e 5px, #6a6a6e 5.5px 6.5px, transparent 7px);
+  color: #cfc8b9;
+  font: inherit;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.filing-folders button:disabled { cursor: default; }
+.filing-folders button:hover:enabled { background-color: rgb(255 255 255 / 0.06); color: var(--engrave); }
+.filing-folders button[aria-current] { background-image: radial-gradient(circle at 18px 50%, var(--gold) 5px, #7a5a12 5.5px 6.5px, transparent 7px); color: var(--gold-ink); font-weight: 600; }
+.filing-folders button:focus-visible { outline-offset: -2px; }
 .folder-name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .folder-count { font-variant-numeric: tabular-nums; }
 .songs-empty { padding: 12px 10px; color: var(--engrave-dim); font: 500 15px/1.35 var(--font-list); }
@@ -235,6 +271,7 @@ body {
 /* Écran de 128 × 54 caractères : la largeur fixe tout, la hauteur suit. */
 .scope {
   grid-area: scope;
+  position: relative;
   align-self: start;
   width: min(30vw, 44vh, 620px);
   aspect-ratio: 1.28;
@@ -245,6 +282,59 @@ body {
   overflow: hidden;
 }
 .scope canvas { display: block; width: 100%; height: 100%; }
+.scope-button {
+  position: absolute;
+  top: 8px; right: 8px;
+  display: grid;
+  place-items: center;
+  width: 36px; height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: rgb(29 29 32 / 0.85);
+  color: var(--engrave);
+  opacity: 0;
+  transition: opacity 150ms linear;
+  cursor: pointer;
+}
+.scope-button svg { width: 18px; height: 18px; fill: currentColor; }
+.scope-button:hover { color: var(--gold-ink); }
+.scope:hover .scope-button, .scope-button:focus-visible { opacity: 1; }
+.now { display: none; }
+/* Plein écran : l'enceinte, puis titre, barre et touches dessous. */
+.scope:fullscreen {
+  --now: clamp(196px, 24vh, 240px);
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) var(--now);
+  justify-items: center;
+  width: 100%; height: 100%;
+  margin: 0;
+  border-radius: 0;
+}
+.scope:fullscreen canvas { align-self: center; width: min(100vw, (100vh - var(--now)) * 1.28); height: auto; aspect-ratio: 1.28;
+  mask-image: linear-gradient(90deg, transparent, #000 9% 91%, transparent); }
+.scope:fullscreen .now { display: flex; flex-direction: column; width: min(100vw - 48px, 640px); padding-top: 10px; }
+.now p { margin: 0; }
+.now-title, .now-artist { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.now-title { font: 700 clamp(20px, 3vh, 30px)/1.25 var(--font-title); }
+.now-artist { min-height: 1.35em; color: var(--engrave-dim); font: 500 17px/1.35 var(--font-list); }
+.now-seek {
+  --done: 0%;
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%; height: 20px;
+  margin: 8px 0 0;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--lcd) var(--done), #4a3a20 var(--done)) center / 100% 5px no-repeat;
+  cursor: pointer;
+}
+.now-seek::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #fff6e4; }
+.now-seek::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: #fff6e4; }
+.now-times { display: flex; justify-content: space-between; color: var(--lcd-dim); font: 400 16px/1.2 var(--font-readout); font-variant-numeric: tabular-nums; }
+.now-keys { display: flex; justify-content: center; gap: 16px; margin-top: 10px; }
+.scope:fullscreen .scope-button { top: 20px; right: 20px; }
+.scope.is-idle { cursor: none; }
+.scope.is-idle .scope-button:not(:focus-visible) { opacity: 0; }
 .vu-face {
   position: relative;
   flex: none;
@@ -351,8 +441,9 @@ body {
 }
 .row-action svg { width: 12px; height: 12px; fill: currentColor; }
 .row-action:hover { color: var(--engrave); }
+.row-action.is-done { color: var(--led-green); opacity: 1; }
 li:hover > .row-action, li:focus-within > .row-action { opacity: 1; }
-@media (hover: none) { .row-action { opacity: 1; } }
+@media (hover: none) { .row-action, .scope-button { opacity: 1; } .songs:not(.is-choosing) .song { padding-right: 40px; } }
 .songs.is-choosing .row-action { display: none; }
 
 .counters { display: grid; align-content: space-evenly; justify-items: center; gap: 6px; }
@@ -480,7 +571,8 @@ body.is-max .max-legend .engrave { color: #ff8a7d; }
 }
 
 @media (min-width: 981px) and (max-width: 1420px) {
-  .scope { width: min(27vw, 44vh); }
+  .faceplate { grid-template-columns: 24vw minmax(0, 1fr) auto 190px; }
+  .scope { width: min(25vw, 44vh); }
   .deck { column-gap: 8px; }
   .transport { gap: 5px; }
   .transport .key { width: 44px; }
@@ -499,9 +591,9 @@ body.is-max .max-legend .engrave { color: #ff8a7d; }
   }
   .library-head { gap: 6px; }
   .library h2 { font-size: 16px; }
-  #folderNew svg { display: none; }
-  #folderFile { width: 76px; }
-  .scope { width: min(23vw, 29vh); }
+  #folderNew svg, #addBtn svg { display: none; }
+  .library-head .key { padding-inline: 10px; }
+  .scope { width: min(21vw, 29vh); }
   .deck { gap: 24px; padding-right: 28px; }
 }
 

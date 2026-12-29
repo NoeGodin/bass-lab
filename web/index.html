@@ -19,6 +19,9 @@
   <symbol id="i-next" viewBox="0 0 24 24"><path d="M5 5v14l10-7zM16 5h3v14h-3z"/></symbol>
   <symbol id="i-prev" viewBox="0 0 24 24"><path d="M19 5v14L9 12zM5 5h3v14H5z"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 4.4 12 9.9l5.5-5.5 2.1 2.1-5.5 5.5 5.5 5.5-2.1 2.1-5.5-5.5-5.5 5.5-2.1-2.1L9.9 12 4.4 6.5z"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 4h6v3H7v3H4zM14 4h6v6h-3V7h-3zM4 14h3v3h3v3H4zM17 14h3v6h-6v-3h3z"/></symbol>
+  <symbol id="i-shrink" viewBox="0 0 24 24"><path d="M7 4h3v6H4V7h3zM14 4h3v3h3v3h-6zM4 14h6v6H7v-3H4zM14 14h6v3h-3v3h-3z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M9.5 19.5 2.8 12.8l2.3-2.3 4.4 4.4L18.9 5.5l2.3 2.3z"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M10.5 4.5h3v6h6v3h-6v6h-3v-6h-6v-3h6z"/></symbol>
 </svg>
 
@@ -32,7 +35,6 @@
     <div class="library-head" id="folderActions">
       <h2 class="engrave">Dossiers</h2>
       <button class="key key-small" id="folderNew" type="button" aria-label="Créer un dossier"><svg aria-hidden="true"><use href="#i-plus"/></svg>Créer</button>
-      <button class="key key-small" id="folderFile" type="button" aria-pressed="false">Ranger</button>
     </div>
     <form class="library-head" id="folderForm" hidden>
       <input class="text-field" id="folderName" type="text" maxlength="60" autocomplete="off" required aria-label="Nom du dossier" placeholder="Nom du dossier">
@@ -42,6 +44,8 @@
     <ul class="folders" id="folders"></ul>
     <div class="library-head">
       <h2 class="engrave" id="libraryLabel" aria-live="polite">Sons</h2>
+      <button class="key key-small" id="choose" type="button" aria-pressed="false">Cocher</button>
+      <button class="key key-small" id="fileChosen" type="button" hidden disabled>Ranger</button>
       <button class="key key-small" id="addBtn" type="button"><svg aria-hidden="true"><use href="#i-plus"/></svg>Ajouter</button>
       <input id="file" type="file" multiple accept=".wav,.mp3,.m4a,.flac,.ogg,.aac,audio/*" hidden>
     </div>
@@ -63,7 +67,23 @@
     </div>
   </section>
 
-  <div class="scope" aria-hidden="true"><canvas id="speaker"></canvas></div>
+  <div class="scope" id="scope">
+    <canvas id="speaker" aria-hidden="true"></canvas>
+    <button class="scope-button" id="fullscreen" type="button" aria-label="Enceinte en plein écran"><svg aria-hidden="true"><use href="#i-expand"/></svg></button>
+    <section class="now" aria-label="Lecture en plein écran">
+      <p class="now-title" id="nowTitle"></p>
+      <p class="now-artist" id="nowArtist"></p>
+      <input class="now-seek" id="nowSeek" type="range" min="0" max="1000" value="0" step="1" aria-label="Position" disabled>
+      <p class="now-times"><span id="nowTime">0:00</span><span id="nowLeft">-0:00</span></p>
+      <div class="now-keys">
+        <button class="key" id="nowPrev" type="button" aria-label="Son précédent" disabled><svg aria-hidden="true"><use href="#i-prev"/></svg></button>
+        <button class="key key-play" id="nowPlay" type="button" aria-label="Lecture" disabled>
+          <svg aria-hidden="true"><use href="#i-play" id="nowPlayIcon"/></svg><span class="key-led" aria-hidden="true"></span>
+        </button>
+        <button class="key" id="nowNext" type="button" aria-label="Son suivant" disabled><svg aria-hidden="true"><use href="#i-next"/></svg></button>
+      </div>
+    </section>
+  </div>
 
   <section class="deck" aria-label="Lecture">
     <div class="transport">
@@ -178,5 +198,11 @@
     </div>
   </aside>
 </main>
+
+<div class="filing" id="filing" popover role="dialog" aria-labelledby="filingTitle">
+  <p class="filing-title" id="filingTitle"></p>
+  <h3 id="filingFoldersLabel">Ranger dans</h3>
+  <div class="filing-folders" id="filingFolders" role="group" aria-labelledby="filingFoldersLabel"></div>
+</div>
 </body>
 </html>
