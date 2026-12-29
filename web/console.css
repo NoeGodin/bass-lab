@@ -479,7 +479,9 @@ li:hover > .row-action, li:focus-within > .row-action { opacity: 1; }
   grid-template-columns: repeat(4, minmax(0, 1fr));
   align-content: center;
 }
-.channel { display: grid; justify-items: center; align-content: start; gap: clamp(3px, 1vh, 10px); min-width: 0; }
+.channel { display: grid; justify-items: center; align-content: start; gap: clamp(3px, 1vh, 10px); min-width: 0;
+  touch-action: none; cursor: ns-resize; user-select: none; -webkit-user-select: none; }
+.channel.is-turning { cursor: grabbing; }
 .mains .engrave { font-size: clamp(16px, 1.4vw, 21px); }
 .mains .led-window { width: 92px; margin-top: calc(var(--knob) * -0.07); font-size: 20px; }
 
@@ -570,6 +572,8 @@ body.is-max .max-legend .engrave { color: #ff8a7d; }
   .glass { height: 130px; }
   .channels { container-type: normal; margin-left: 18px; margin-right: 18px; padding-top: 24px; }
   .mains { --knob: clamp(110px, 30vw, 190px); grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 24px; }
+  /* La page défile encore au doigt entre les boutons. */
+  .channel { justify-self: center; }
   .master { flex-flow: row wrap; justify-content: space-around; border-left: 0; padding-top: 20px; }
   .monitor { flex: none; height: 230px; }
   .library { padding: 0 18px 24px; }

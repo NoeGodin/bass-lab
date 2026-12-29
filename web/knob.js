@@ -2,7 +2,9 @@ import { $, clamp, polar, svgEl } from "./dom.js";
 
 const KNOB_START_DEG = -135;
 const KNOB_SWEEP_DEG = 270;
-const DRAG_PX_FULL_RANGE = 240;
+/** Du minimum au maximum : au plus cette distance, et toujours moins que la hauteur de la zone, du titre au nombre. */
+const DRAG_PX_MAX = 240;
+const ZONE_SHARE = 0.7;
 const FINE_DRAG_FACTOR = 0.2;
 
 export class Knob {
@@ -10,6 +12,8 @@ export class Knob {
     Object.assign(this, { el, min, max, step, bigStep, log, ticks, format, isHot, onChange });
     this.value = value;
     this.defaultValue = value;
+    /** On tourne le bouton depuis son titre, son cadran ou son nombre. */
+    this.zone = el.closest(".channel");
     this.cap = el.querySelector(".cap");
     this.scale = el.querySelector(".scale");
     this.readout = $(`${el.id}Val`);
@@ -45,32 +49,34 @@ export class Knob {
   bind() {
     let dragFraction = 0;
     let lastY = 0;
-    this.el.addEventListener("pointerdown", (e) => {
+    let travel = DRAG_PX_MAX;
+    this.zone.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
       e.preventDefault();
-      this.el.focus();
-      this.el.setPointerCapture(e.pointerId);
+      this.el.focus({ preventScroll: true });
+      this.zone.setPointerCapture(e.pointerId);
       dragFraction = this.fraction();
       lastY = e.clientY;
-      this.el.classList.add("is-turning");
+      travel = Math.min(DRAG_PX_MAX, this.zone.clientHeight * ZONE_SHARE);
+      this.zone.classList.add("is-turning");
     });
-    this.el.addEventListener("pointermove", (e) => {
-      if (!this.el.hasPointerCapture(e.pointerId)) return;
-      dragFraction = clamp(dragFraction + ((lastY - e.clientY) / DRAG_PX_FULL_RANGE) * (e.shiftKey ? FINE_DRAG_FACTOR : 1), 0, 1);
+    this.zone.addEventListener("pointermove", (e) => {
+      if (!this.zone.hasPointerCapture(e.pointerId)) return;
+      dragFraction = clamp(dragFraction + ((lastY - e.clientY) / travel) * (e.shiftKey ? FINE_DRAG_FACTOR : 1), 0, 1);
       lastY = e.clientY;
       this.set(this.fromFraction(dragFraction));
     });
     const release = (e) => {
-      if (this.el.hasPointerCapture(e.pointerId)) this.el.releasePointerCapture(e.pointerId);
-      this.el.classList.remove("is-turning");
+      if (this.zone.hasPointerCapture(e.pointerId)) this.zone.releasePointerCapture(e.pointerId);
+      this.zone.classList.remove("is-turning");
     };
-    this.el.addEventListener("pointerup", release);
-    this.el.addEventListener("pointercancel", release);
+    this.zone.addEventListener("pointerup", release);
+    this.zone.addEventListener("pointercancel", release);
     this.el.addEventListener("wheel", (e) => {
       e.preventDefault();
       this.set(this.value + (e.deltaY < 0 ? 1 : -1) * (e.shiftKey ? this.bigStep : this.step));
     }, { passive: false });
-    this.el.addEventListener("dblclick", () => this.set(this.defaultValue));
+    this.zone.addEventListener("dblclick", () => this.set(this.defaultValue));
     this.el.addEventListener("keydown", (e) => {
       const moves = {
         ArrowUp: this.step, ArrowRight: this.step, ArrowDown: -this.step, ArrowLeft: -this.step,
