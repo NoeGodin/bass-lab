@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -202,6 +203,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    # Adresses en plus, servies par un relais local comme « tailscale serve ».
+    ALLOWED_HOSTS.update(sys.argv[1:])
     print(f"Ouvre http://{HOST}:{PORT}  (Ctrl+C pour arrêter)")
     try:
         ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
