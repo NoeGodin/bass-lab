@@ -1,3 +1,5 @@
+import { Reverb } from "./reverb.js";
+
 const BUTTERWORTH_Q_DB = -3.0103;
 const RAMP_S = 0.02;
 
@@ -9,7 +11,6 @@ export class EffectsChain {
     this.ctx = ctx;
     this.levels = levels;
     this.irCache = new Map();
-    this.reverbLevel = 0;
     this.build(levels.constants);
   }
 
@@ -28,8 +29,7 @@ export class EffectsChain {
       muffle1: lp(20000), muffle2: lp(20000),
       dry: new GainNode(ctx, { gain: 1 }),
       send: hp(c.reverb_send_low_cut_hz),
-      convolver: new ConvolverNode(ctx, { disableNormalization: true }),
-      wet: new GainNode(ctx, { gain: 0 }),
+      wet: new GainNode(ctx, { gain: 1 }),
       trim: new GainNode(ctx, { gain: dbToGain(c.output_trim_db), channelCount: 2, channelCountMode: "explicit" }),
       safety: new WaveShaperNode(ctx, { curve: new Float32Array([-1, 1]) }),
       split: new ChannelSplitterNode(ctx, { numberOfOutputs: 2 }),
@@ -39,12 +39,14 @@ export class EffectsChain {
     n.input.connect(n.peak).connect(n.drive).connect(n.clip).connect(n.top)
       .connect(n.shelf).connect(n.muffle1).connect(n.muffle2);
     n.muffle2.connect(n.dry).connect(n.trim);
-    n.muffle2.connect(n.send).connect(n.convolver).connect(n.wet).connect(n.trim);
+    n.muffle2.connect(n.send);
+    n.wet.connect(n.trim);
     n.trim.connect(n.safety).connect(n.monitor).connect(ctx.destination);
     n.safety.connect(n.split);
     n.split.connect(n.left, 0);
     n.split.connect(n.right, 1);
     this.nodes = n;
+    this.reverb = new Reverb(ctx, { input: n.send, output: n.wet, loadIr: (level) => this.loadIr(level) });
     this.input = n.input;
     this.output = n.safety;
   }
@@ -66,16 +68,9 @@ export class EffectsChain {
 
   setVolume(fraction) { this.ramp(this.nodes.monitor.gain, fraction ** 2); }
 
-  async setReverb(level) {
-    this.reverbLevel = level;
+  setReverb(level) {
     const p = this.levels.reverb[level];
-    if (level > 0) {
-      const ir = await this.loadIr(level);
-      if (this.reverbLevel !== level) return;
-      if (this.nodes.convolver.buffer !== ir) this.nodes.convolver.buffer = ir;
-    }
-    this.ramp(this.nodes.wet.gain, dbToGain(p.wet_db));
-    this.ramp(this.nodes.dry.gain, dbToGain(p.dry_db));
+    return this.reverb.set(level, dbToGain(p.wet_db), () => this.ramp(this.nodes.dry.gain, dbToGain(p.dry_db)));
   }
 
   async loadIr(level) {
