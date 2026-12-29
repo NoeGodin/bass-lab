@@ -42,7 +42,8 @@ const ui = {
   libraryLabel: $("libraryLabel"), choose: $("choose"), fileChosen: $("fileChosen"),
 };
 
-const ctx = new AudioContext();
+/** Téléphone : plus de réserve de son, pour ne pas couper quand le processeur est occupé. Ailleurs, les boutons répondent au plus vite. */
+const ctx = new AudioContext({ latencyHint: matchMedia("(pointer: coarse)").matches ? "playback" : "interactive" });
 // iPhone : sans cela, le bouton silencieux coupe aussi la musique.
 if (navigator.audioSession) navigator.audioSession.type = "playback";
 const analyst = new RhythmAnalyst({
