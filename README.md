@@ -13,7 +13,7 @@ python3 render.py "library/Mon son.wav" --speed 1.25 --bass 5 --reverb 3 --muffl
 python3 check_library.py     # sons abîmés ou coupés
 ```
 
-Sons dans `library/` (un dossier = une playlist), exports dans `exports/`. Pour ranger des sons : `Cocher` puis `Ranger`, les glisser sur un dossier, ou touche R.
+Sons dans `library/` (un dossier = une playlist), exports dans `exports/`. Pour ranger un son : le glisser sur un dossier.
 
 ## Sur le téléphone
 

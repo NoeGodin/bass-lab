@@ -90,7 +90,7 @@ class Handler(BaseHTTPRequestHandler):
         elif url.path == "/api/library":
             songs = library.list_songs(LIBRARY).items()
             self._ok({"folders": library.list_folders(LIBRARY),
-                      "songs": [{"id": k, "title": v["title"], "folder": v["folder"]} for k, v in songs]})
+                      "songs": [{"id": k, "title": v["title"], "folder": v["folder"], "added": v["added"]} for k, v in songs]})
         elif url.path == "/api/levels":
             self._ok(effects.level_table())
         elif url.path == "/api/audio":

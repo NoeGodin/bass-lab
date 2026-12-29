@@ -3,8 +3,7 @@ import { AsciiSpeaker } from "./ascii-speaker.js";
 import { pulseAt } from "./beat.js";
 import { $, api, fmt, postJson, setText, splitTitle, usesSpace } from "./dom.js";
 import { EffectsChain } from "./effects-chain.js";
-import { FilingMenu } from "./filing-menu.js";
-import { FolderList, ROOT_LABEL, shownFolders } from "./folder-list.js";
+import { FolderList, ROOT_LABEL } from "./folder-list.js";
 import { bindFullscreen } from "./fullscreen.js";
 import { Knob, levelTicks, speedTicks } from "./knob.js";
 import { LeverSwitch } from "./lever-switch.js";
@@ -19,10 +18,12 @@ import { RhythmAnalyst } from "./rhythm-analyst.js";
 import { matcher } from "./search.js";
 import { loadSession, saveSession } from "./session.js";
 import { SongList } from "./song-list.js";
+import { sortSongs, validOrder } from "./sort.js";
 import { VuMeter } from "./vu.js";
 import { Waveform } from "./waveform.js";
 
-const STORE = { volume: "bass-lab.volume", knobs: "bass-lab.knobs", max: "bass-lab.max", shuffle: "bass-lab.shuffle", loop: "bass-lab.loop" };
+const STORE = { volume: "bass-lab.volume", knobs: "bass-lab.knobs", max: "bass-lab.max", shuffle: "bass-lab.shuffle", loop: "bass-lab.loop",
+  sort: "bass-lab.sort" };
 const LEVEL_KNOBS = ["bass", "reverb", "muffle"];
 const SEEK_STEPS = 1000;
 const RESTART_AFTER_S = 3;
@@ -39,7 +40,7 @@ const ui = {
   prevs: [$("prev"), $("nowPrev")], nexts: [$("next"), $("nowNext")], seeks: [$("seek"), $("nowSeek")],
   nowTitle: $("nowTitle"), nowArtist: $("nowArtist"), nowTime: $("nowTime"), nowLeft: $("nowLeft"), exportBtn: $("export"),
   bpm: $("bpm"), beatLamps: [...$("beatLamps").children], search: $("search"),
-  libraryLabel: $("libraryLabel"), choose: $("choose"), fileChosen: $("fileChosen"),
+  sort: $("sort"),
 };
 
 /** Téléphone : plus de réserve de son, pour ne pas couper quand le processeur est occupé. Ailleurs, les boutons répondent au plus vite. */
@@ -55,7 +56,7 @@ const queue = new Queue();
 const listening = new Listening();
 const state = { levels: null, songs: [], folders: [], current: null, loading: null, playWhenReady: false, seeking: null, frameAt: 0, seekStep: 0,
   countedAt: 0, wasPlaying: false };
-let chain, player, recorder, songList, folders, filing, meter, speaker, waveform, analyzer, queueList, counters, switches;
+let chain, player, recorder, songList, folders, meter, speaker, waveform, analyzer, queueList, counters, switches;
 
 function setStatus(msg, kind = "") { ui.status.textContent = ui.status.title = msg; ui.status.className = `lcd-status ${kind}`; }
 
@@ -214,8 +215,7 @@ async function selectSong(id, { play = player.playing || state.playWhenReady, at
   enableTransport();
   showRhythm(NO_RHYTHM);
   songList.mark(id);
-  // Pendant qu'on range, le passage au son suivant ne fait pas défiler la liste.
-  if (!songList.choosing && !filing.isOpen) songList.revealCurrent();
+  songList.revealCurrent();
   showSong(song);
   setStatus("Chargement…");
   try {
@@ -306,14 +306,23 @@ function showSongs() {
 
 /** Relit la bibliothèque sans toucher à la lecture en cours. `moved` : sons déplacés, { ancien identifiant: nouveau }. */
 async function refreshLibrary(moved = {}) {
-  for (const holder of [queue, listening, songList, filing]) holder.renamed(moved);
+  for (const holder of [queue, listening, songList]) holder.renamed(moved);
   const data = await api("/api/library");
   const currentId = moved[state.current?.id] ?? state.current?.id;
-  Object.assign(state, { songs: data.songs, folders: data.folders });
+  Object.assign(state, { songs: sortSongs(data.songs, ui.sort.value), folders: data.folders });
   state.current = data.songs.find((s) => s.id === currentId) ?? state.current;
   queue.keepOnly(data.songs.map((s) => s.id));
   folders.show(data.folders, data.songs);
   showSongs();
+  showQueue();
+}
+
+/** La lecture suit l'ordre affiché : la file change avec lui. */
+function changeSort() {
+  localStorage.setItem(STORE.sort, ui.sort.value);
+  state.songs = sortSongs(state.songs, ui.sort.value);
+  showSongs();
+  songList.scrollToTop();
   showQueue();
 }
 
@@ -330,26 +339,6 @@ function selectFolders() {
 
 const folderLabel = (folder) => folder || ROOT_LABEL;
 
-function showChosen(choosing, n) {
-  ui.libraryLabel.textContent = choosing ? plural(n, "coché") : "Sons";
-  ui.choose.textContent = choosing ? "Fini" : "Cocher";
-  ui.choose.setAttribute("aria-pressed", String(choosing));
-  ui.addBtn.hidden = choosing;
-  ui.fileChosen.hidden = !choosing;
-  ui.fileChosen.disabled = !n;
-}
-
-/** Un son coché se range avec tous les autres. */
-function openFiling(ids, anchor) {
-  const filed = ids.some((id) => songList.chosen.has(id)) ? songList.chosen : new Set(ids);
-  filing.open(state.songs.filter((s) => filed.has(s.id)), shownFolders(state.folders, state.songs), anchor);
-}
-
-/** Le menu rend le clavier à la ligne rangée, sauf si on a cliqué ailleurs. */
-function filingClosed(ids) {
-  if (document.activeElement === document.body) songList.focus(ids[0]);
-}
-
 /** Bilan d'un ajout ou d'un déplacement, doublons compris. */
 function reportFiled(count, skipped, folder) {
   const left = skipped.length === 1 ? `« ${skipped[0]} » y est déjà` : `${skipped.length} y sont déjà`;
@@ -362,8 +351,7 @@ async function moveSongs(ids, folder) {
     const { moved, skipped } = await postJson("/api/songs/move", { ids, folder });
     await refreshLibrary(moved);
     reportFiled(Object.keys(moved).length, skipped, folder);
-    return true;
-  } catch (e) { explain("Rangement impossible", e); return false; }
+  } catch (e) { explain("Rangement impossible", e); }
 }
 
 async function createFolder(name) {
@@ -486,8 +474,7 @@ function bindEvents() {
   ui.seeks.forEach(bindSeek);
   ui.volume.addEventListener("input", applyVolume);
   ui.search.addEventListener("input", () => { songList.filter(matcher(ui.search.value)); songList.revealCurrent(); });
-  ui.choose.addEventListener("click", () => songList.setChoosing(!songList.choosing));
-  ui.fileChosen.addEventListener("click", () => openFiling([...songList.chosen], ui.fileChosen));
+  ui.sort.addEventListener("change", changeSort);
   ui.exportBtn.addEventListener("click", exportMp3);
   bindFullscreen($("scope"), $("fullscreen"), (e) => setStatus(`Plein écran impossible : ${e.message}`, "err"));
   document.addEventListener("keydown", (e) => {
@@ -512,6 +499,7 @@ function restore() {
   const savedVolume = parseInt(localStorage.getItem(STORE.volume), 10);
   if (savedVolume >= 0 && savedVolume <= 100) ui.volume.value = String(savedVolume);
   applyVolume();
+  ui.sort.value = validOrder(localStorage.getItem(STORE.sort));
   for (const name of ["shuffle", "loop"]) switches[name].set(localStorage.getItem(STORE[name]) === "1");
   if (localStorage.getItem(STORE.max) === "1") engageMax();
   else applyMaxMode(false);
@@ -541,9 +529,8 @@ async function init() {
     onPlace: placeInQueue,
     onRemove: (id) => { queue.remove(id); showQueue(); },
   });
-  songList = new SongList({ onPick: pickSong, onChosen: showChosen, onQueue: queueNext, onFile: openFiling });
+  songList = new SongList({ onPick: pickSong, onQueue: queueNext });
   folders = new FolderList({ onSelect: selectFolders, onMove: moveSongs, onCreate: createFolder });
-  filing = new FilingMenu({ onMove: moveSongs, onClose: filingClosed });
   createKnobs(state.levels.constants);
   bindEvents();
   restore();

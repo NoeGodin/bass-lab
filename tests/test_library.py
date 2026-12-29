@@ -24,6 +24,12 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(list(songs), ["A.mp3", "b.wav", "Rap/b.wav", "Rap/c.wav"])
         self.assertEqual([songs["b.wav"]["folder"], songs["Rap/c.wav"]["folder"]], ["", "Rap"])
 
+    def test_added_date_survives_a_move(self):
+        added = library.list_songs(self.root)["A.mp3"]["added"]
+        self.assertGreater(added, 0)
+        library.move_songs(self.root, ["A.mp3"], "Rap")
+        self.assertEqual(library.list_songs(self.root)["Rap/A.mp3"]["added"], added)
+
     def test_missing_library_is_empty(self):
         self.assertEqual(library.list_songs(self.root / "absent"), {})
         self.assertEqual(library.list_folders(self.root / "absent"), [])

@@ -6,6 +6,7 @@ import { digitsOf } from "../web/odometer.js";
 import { analyzeRhythm } from "../web/rhythm.js";
 import { loadSession, saveSession } from "../web/session.js";
 import { matcher } from "../web/search.js";
+import { sortSongs, validOrder } from "../web/sort.js";
 import { splitTitle } from "../web/dom.js";
 import { WAVE_COLUMNS, maxBetween, normalizedPeak, peaks } from "../web/waveform.js";
 
@@ -13,6 +14,15 @@ test("recherche : sans accents ni majuscules, tous les mots, dans n'importe quel
   const title = "Garou, Céline Dion - Sous le vent";
   for (const query of ["", "  ", "celine", "VENT garou", "Cél"]) assert.ok(matcher(query)(title), query);
   for (const query of ["celine pluie", "x"]) assert.ok(!matcher(query)(title), query);
+});
+
+test("tri : derniers ajouts d'abord, ou par titre, sans toucher à la liste reçue", () => {
+  const songs = [{ title: "Zoo", added: 1 }, { title: "école", added: 3 }, { title: "Eau", added: 2 }];
+  const titles = (order) => sortSongs(songs, order).map((s) => s.title);
+  assert.deepEqual(titles("added"), ["école", "Eau", "Zoo"]);
+  assert.deepEqual(titles("title"), ["Eau", "école", "Zoo"]);
+  assert.equal(songs[0].title, "Zoo");
+  for (const unknown of [null, "", "toString"]) assert.equal(validOrder(unknown), "added");
 });
 
 test("forme d'onde : garde les sommets, même pour un son très court ou muet", () => {

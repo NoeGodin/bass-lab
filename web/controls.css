@@ -156,6 +156,22 @@
 body.is-playing .key-led { background: var(--led-green); box-shadow: 0 0 8px rgb(95 224 122 / 0.7); }
 .key-small { display: inline-flex; align-items: center; gap: 7px; width: auto; height: 34px; padding: 0 12px; }
 .key-small svg { width: 13px; height: 13px; }
+/* Menu natif habillé en touche : le chevron est dessiné, pour rester à la couleur du texte. */
+select.key {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 28px;
+}
+select.key, select.key:hover:not(:disabled) {
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(-45deg, transparent 50%, currentColor 50%),
+    linear-gradient(180deg, #4a4b50, #2b2c30);
+  background-position: right 16px center, right 11px center, 0 0;
+  background-size: 5px 5px, 5px 5px, 100% 100%;
+  background-repeat: no-repeat;
+}
+select.key option { background: #2b2c30; color: var(--engrave); }
 
 .knob {
   position: relative;

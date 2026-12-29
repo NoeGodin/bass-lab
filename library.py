@@ -25,12 +25,18 @@ def list_folders(library: Path) -> list[str]:
     return [p.name for p in _visible(library.iterdir()) if p.is_dir()]
 
 
+def _added_at(path: Path) -> float:
+    """Date de création du fichier, gardée quand on le déplace ; à défaut (Linux), celle de modification."""
+    info = path.stat()
+    return getattr(info, "st_birthtime", info.st_mtime)
+
+
 def list_songs(library: Path) -> dict[str, dict]:
     """Sons de la racine puis de chaque dossier ; l'identifiant est le chemin relatif."""
     if not library.is_dir():
         return {}
     return {
-        f.relative_to(library).as_posix(): {"title": f.stem, "folder": folder, "path": f}
+        f.relative_to(library).as_posix(): {"title": f.stem, "folder": folder, "added": _added_at(f), "path": f}
         for folder in (ROOT_FOLDER, *list_folders(library))
         for f in _visible((library / folder).iterdir())
         if f.is_file() and f.suffix.lower() in CONTENT_TYPES

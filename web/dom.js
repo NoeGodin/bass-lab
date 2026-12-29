@@ -7,8 +7,8 @@ export const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).pa
 /** N'écrit que ce qui change : réécrire le même texte à chaque image relance la mise en page. */
 export function setText(el, text) { if (el.textContent !== text) el.textContent = text; }
 
-/** Cet élément se sert lui-même de la barre d'espace. Une ligne de son la laisse à Lecture/Pause, sauf si on coche des sons. */
-export const usesSpace = (el) => el.closest("button:not(.song), .song[aria-pressed], input:not([type=range])") !== null;
+/** Cet élément se sert lui-même de la barre d'espace. Une ligne de son la laisse à Lecture/Pause. */
+export const usesSpace = (el) => el.closest("button:not(.song), select, input:not([type=range])") !== null;
 
 /** « Artiste - Titre » séparés ; `artist` vide quand le nom du fichier n'en dit rien. */
 export function splitTitle(name) {

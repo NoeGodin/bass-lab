@@ -13,7 +13,7 @@ function savedSelection() {
 }
 
 /** Dossiers à montrer : « Sans dossier » seulement s'il contient des sons. */
-export const shownFolders = (folders, songs) => (songs.some((s) => s.folder === ROOT) ? [ROOT, ...folders] : folders);
+const shownFolders = (folders, songs) => (songs.some((s) => s.folder === ROOT) ? [ROOT, ...folders] : folders);
 
 /** Dossiers de la bibliothèque. On en écoute un, plusieurs, ou tout (aucun choisi). */
 export class FolderList {

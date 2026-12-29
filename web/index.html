@@ -43,9 +43,11 @@
     </form>
     <ul class="folders" id="folders"></ul>
     <div class="library-head">
-      <h2 class="engrave" id="libraryLabel" aria-live="polite">Sons</h2>
-      <button class="key key-small" id="choose" type="button" aria-pressed="false">Cocher</button>
-      <button class="key key-small" id="fileChosen" type="button" hidden disabled>Ranger</button>
+      <h2 class="engrave">Sons</h2>
+      <select class="key key-small" id="sort" aria-label="Trier les sons">
+        <option value="added">Récents</option>
+        <option value="title">Titre</option>
+      </select>
       <button class="key key-small" id="addBtn" type="button"><svg aria-hidden="true"><use href="#i-plus"/></svg>Ajouter</button>
       <input id="file" type="file" multiple accept=".wav,.mp3,.m4a,.flac,.ogg,.aac,audio/*" hidden>
     </div>
@@ -199,10 +201,5 @@
   </aside>
 </main>
 
-<div class="filing" id="filing" popover role="dialog" aria-labelledby="filingTitle">
-  <p class="filing-title" id="filingTitle"></p>
-  <h3 id="filingFoldersLabel">Ranger dans</h3>
-  <div class="filing-folders" id="filingFolders" role="group" aria-labelledby="filingFoldersLabel"></div>
-</div>
 </body>
 </html>

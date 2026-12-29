@@ -103,7 +103,6 @@ body {
 .library h2, .queue h2 { font: 700 18px/1.2 var(--font-title); letter-spacing: 0; text-transform: none; }
 .library .key { font: 600 14px var(--font-list); letter-spacing: 0; text-transform: none; }
 .library-head .text-field { height: 34px; }
-#choose[aria-pressed="true"] { color: var(--led-green); }
 .folders { flex: none; height: 138px; }
 .songs {
   flex: 1;
@@ -143,17 +142,12 @@ body {
 .song:hover, .folders button:hover:not(:disabled) { background: rgb(255 255 255 / 0.06); color: var(--engrave); }
 .song[aria-current] { color: var(--gold-ink); font-weight: 600; }
 .song:focus-visible, .folders button:focus-visible { outline-offset: -2px; }
-.songs.is-choosing .song { padding-left: 34px; background-image: radial-gradient(circle at 18px 50%, #2c2c2e 5px, #6a6a6e 5.5px 6.5px, transparent 7px); }
-.songs.is-choosing .song[aria-pressed="true"] {
-  background-color: rgb(95 224 122 / 0.12);
-  background-image: radial-gradient(circle at 18px 50%, var(--led-green) 5px, #1d7a33 5.5px 6.5px, transparent 7px);
-}
 .songs li:not(.songs-empty), .folders li { border-bottom: 1px solid rgb(255 255 255 / 0.055); }
 /* Voyant en tiret, au milieu de la hauteur du titre. */
 .song { position: relative; flex: 1; min-width: 0; }
 .songs .song, .queue .song { padding-left: 24px; }
 /* Au survol, le titre se raccourcit : le bouton ne le recouvre pas. */
-.songs:not(.is-choosing) li:hover .song, .songs:not(.is-choosing) li:focus-within .song { padding-right: 40px; }
+.songs li:hover .song, .songs li:focus-within .song { padding-right: 40px; }
 .song::before, .folders .lamp {
   content: "";
   flex: none;
@@ -164,48 +158,11 @@ body {
 }
 .song::before { position: absolute; left: 6px; top: calc(50% - 2px); }
 .song[aria-current]::before, .queue .is-pinned .song::before { background: var(--gold); box-shadow: 0 1px 7px var(--gold); }
-.songs.is-choosing .song::before { display: none; }
 .folders button { display: flex; align-items: center; gap: 10px; padding: 5px 10px; }
 .folders button[aria-pressed="true"] { color: var(--gold-ink); font-weight: 600; }
 .folders button[aria-pressed="true"] .lamp { background: var(--gold); box-shadow: 0 1px 7px var(--gold); }
 .folders button.is-target { background: rgb(95 224 122 / 0.12); color: var(--engrave); }
 
-.filing {
-  position: fixed;
-  inset: auto;
-  width: min(290px, 100vw - 16px);
-  max-height: min(520px, 100dvh - 16px);
-  margin: 0;
-  padding: 14px;
-  border: 0;
-  border-radius: 6px;
-  background: linear-gradient(180deg, var(--plate-hi), var(--plate));
-  box-shadow: 0 0 0 1px #0c0c0e, inset 0 1px 0 rgb(255 255 255 / 0.12), 0 14px 34px rgb(0 0 0 / 0.65);
-  color: var(--engrave);
-  font: 500 15px/1.35 var(--font-list);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-.filing-title { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gold-ink); font-weight: 600; }
-.filing h3 { margin: 12px 0 6px; font: 700 15px/1.2 var(--font-title); }
-.filing-folders { display: grid; border-radius: 6px; background: var(--well); padding: 4px; }
-.filing-folders button {
-  padding: 6px 10px 6px 34px;
-  border: 0;
-  border-radius: 4px;
-  background: radial-gradient(circle at 18px 50%, #2c2c2e 5px, #6a6a6e 5.5px 6.5px, transparent 7px);
-  color: #cfc8b9;
-  font: inherit;
-  text-align: left;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.filing-folders button:disabled { cursor: default; }
-.filing-folders button:hover:enabled { background-color: rgb(255 255 255 / 0.06); color: var(--engrave); }
-.filing-folders button[aria-current] { background-image: radial-gradient(circle at 18px 50%, var(--gold) 5px, #7a5a12 5.5px 6.5px, transparent 7px); color: var(--gold-ink); font-weight: 600; }
-.filing-folders button:focus-visible { outline-offset: -2px; }
 .folder-name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .folder-count { font-variant-numeric: tabular-nums; }
 .songs-empty { padding: 12px 10px; color: var(--engrave-dim); font: 500 15px/1.35 var(--font-list); }
@@ -443,8 +400,7 @@ body {
 .row-action:hover { color: var(--engrave); }
 .row-action.is-done { color: var(--led-green); opacity: 1; }
 li:hover > .row-action, li:focus-within > .row-action { opacity: 1; }
-@media (hover: none) { .row-action, .scope-button { opacity: 1; } .songs:not(.is-choosing) .song { padding-right: 40px; } }
-.songs.is-choosing .row-action { display: none; }
+@media (hover: none) { .row-action, .scope-button { opacity: 1; } .songs .song { padding-right: 40px; } }
 
 .counters { display: grid; align-content: space-evenly; justify-items: center; gap: 6px; }
 .counter { display: grid; justify-items: center; gap: 5px; }
