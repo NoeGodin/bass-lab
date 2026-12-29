@@ -100,6 +100,26 @@ test("file : annonce exactement ce qui sera joué, dans l'ordre comme au hasard"
   assert.deepEqual(played, announced);
 });
 
+test("en aléatoire, élargir la sélection retire la file au sort parmi tous les sons, sauf ceux placés à la main", () => {
+  const q = new Queue(() => 0.99);
+  const first = Array.from({ length: 40 }, (_, i) => `un/${i}`);
+  const second = Array.from({ length: 40 }, (_, i) => `deux/${i}`);
+  planned(q, "un/0", first, true);
+  q.add(["un/5"]);
+  const mixed = planned(q, "un/0", [...first, ...second], true);
+  assert.equal(mixed[0], "un/5");
+  assert.equal(mixed.length, 20);
+  assert.ok(mixed.slice(1).every((id) => id.startsWith("deux/")));
+});
+
+test("en aléatoire, réduire la sélection ou ranger un son ne retire pas la file au sort", () => {
+  const q = new Queue();
+  const announced = planned(q, "a", IDS, true);
+  assert.deepEqual(planned(q, "a", ["a", "b", "c"], true), announced.filter((id) => id !== "d"));
+  q.renamed({ b: "bass/b" });
+  assert.deepEqual(planned(q, "a", ["a", "bass/b", "c"], true), announced.filter((id) => id !== "d").map((id) => (id === "b" ? "bass/b" : id)));
+});
+
 test("file : un son ajouté passe d'abord, puis l'ordre reprend où il était", () => {
   const q = new Queue();
   planned(q);

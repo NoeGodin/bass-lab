@@ -17,6 +17,8 @@ export class Queue {
     /** Son joué hors de l'ordre, et celui d'où reprendre ensuite. */
     this.detour = null;
     this.shuffle = false;
+    /** Sélection du dernier tirage ; `null` après un rechargement : la file reprise reste telle quelle. */
+    this.drawnFrom = null;
   }
 
   /** Vaut pour toute la session, quels que soient le mode de lecture et les dossiers choisis. */
@@ -26,8 +28,11 @@ export class Queue {
 
   /** Prochains sons : [{ id, isPinned }]. Vide en fin de tour aléatoire : le tour suivant se tire au dernier moment. */
   upcoming(ids, current, shuffle) {
-    const keepsDraw = shuffle && this.shuffle;
+    // Sélection élargie : on retire tout au sort, sinon les nouveaux sons attendraient la fin de la file déjà tirée.
+    const isWider = this.drawnFrom !== null && ids.some((id) => !this.drawnFrom.has(id));
+    const keepsDraw = shuffle && this.shuffle && !isWider;
     this.shuffle = shuffle;
+    this.drawnFrom = new Set(ids);
     this.plan = this.plan.filter(({ id, isPinned }) => id !== current && (isPinned || (keepsDraw && ids.includes(id))));
     const added = shuffle ? this.draw(ids, current) : this.follow(ids, current);
     this.plan = [...this.plan, ...added];
@@ -143,6 +148,7 @@ export class Queue {
     this.heard = new Set([...this.heard].map(rename));
     this.skipped = new Set([...this.skipped].map(rename));
     this.history = this.history.map(rename);
+    this.drawnFrom = this.drawnFrom && new Set([...this.drawnFrom].map(rename));
     this.plan = this.plan.map((entry) => ({ ...entry, id: rename(entry.id), passed: entry.passed.map(rename) }));
     this.detour = this.detour && { id: rename(this.detour.id), back: rename(this.detour.back) };
   }
