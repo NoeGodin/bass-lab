@@ -258,8 +258,12 @@ body {
 .scope-button:hover { color: var(--gold-ink); }
 .scope:hover .scope-button, .scope-button:focus-visible { opacity: 1; }
 .now { display: none; }
-/* Plein écran : l'enceinte, puis titre, barre et touches dessous. */
-.scope:fullscreen {
+/* Agrandie à toute la page : l'enceinte, puis titre, barre et touches dessous. */
+html:has(.scope.is-full) { overflow: hidden; }
+.scope.is-full {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
   --now: clamp(196px, 24vh, 240px);
   display: grid;
   grid-template-rows: minmax(0, 1fr) var(--now);
@@ -268,9 +272,9 @@ body {
   margin: 0;
   border-radius: 0;
 }
-.scope:fullscreen canvas { align-self: center; width: min(100vw, (100vh - var(--now)) * 1.28); height: auto; aspect-ratio: 1.28;
+.scope.is-full canvas { align-self: center; width: min(100vw, (100dvh - var(--now)) * 1.28); height: auto; aspect-ratio: 1.28;
   mask-image: linear-gradient(90deg, transparent, #000 9% 91%, transparent); }
-.scope:fullscreen .now { display: flex; flex-direction: column; width: min(100vw - 48px, 640px); padding-top: 10px; }
+.scope.is-full .now { display: flex; flex-direction: column; width: min(100vw - 48px, 640px); padding-top: 10px; }
 .now p { margin: 0; }
 .now-title, .now-artist { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .now-title { font: 700 clamp(20px, 3vh, 30px)/1.25 var(--font-title); }
@@ -289,7 +293,7 @@ body {
 .now-seek::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: #fff6e4; }
 .now-times { display: flex; justify-content: space-between; color: var(--lcd-dim); font: 400 16px/1.2 var(--font-readout); font-variant-numeric: tabular-nums; }
 .now-keys { display: flex; justify-content: center; gap: 16px; margin-top: 10px; }
-.scope:fullscreen .scope-button { top: 20px; right: 20px; }
+.scope.is-full .scope-button { top: 20px; right: 20px; }
 .scope.is-idle { cursor: none; }
 .scope.is-idle .scope-button:not(:focus-visible) { opacity: 0; }
 .vu-face {

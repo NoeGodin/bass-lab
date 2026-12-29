@@ -35,7 +35,7 @@ const ui = {
   power: $("power"), maxLamp: $("maxLamp"), lcdTitle: $("lcdTitle"), lcdArtist: $("lcdArtist"), lcdPlace: $("lcdPlace"), time: $("time"), duration: $("duration"),
   lcdPitch: $("lcdPitch"), status: $("status"), peakLed: $("peakLed"), volume: $("volume"), volumeVal: $("volumeVal"),
   addBtn: $("addBtn"), file: $("file"), stop: $("stop"),
-  // En double : la platine, puis le panneau sous l'enceinte en plein écran.
+  // En double : la platine, puis le panneau sous l'enceinte agrandie.
   plays: [$("play"), $("nowPlay")], playIcons: [$("playIcon"), $("nowPlayIcon")],
   prevs: [$("prev"), $("nowPrev")], nexts: [$("next"), $("nowNext")], seeks: [$("seek"), $("nowSeek")],
   nowTitle: $("nowTitle"), nowArtist: $("nowArtist"), nowTime: $("nowTime"), nowLeft: $("nowLeft"), exportBtn: $("export"),
@@ -408,7 +408,7 @@ async function exportMp3() {
 
 const seekTime = (range) => (range.valueAsNumber / SEEK_STEPS) * player.duration;
 
-/** `--done` remplit la barre du plein écran. */
+/** `--done` remplit la barre de l'enceinte agrandie. */
 function showSeek(step) {
   if (step === state.seekStep) return;
   state.seekStep = step;
@@ -476,7 +476,7 @@ function bindEvents() {
   ui.search.addEventListener("input", () => { songList.filter(matcher(ui.search.value)); songList.revealCurrent(); });
   ui.sort.addEventListener("change", changeSort);
   ui.exportBtn.addEventListener("click", exportMp3);
-  bindFullscreen($("scope"), $("fullscreen"), (e) => setStatus(`Plein écran impossible : ${e.message}`, "err"));
+  bindFullscreen($("scope"), $("fullscreen"));
   document.addEventListener("keydown", (e) => {
     if (e.code !== "Space" || usesSpace(e.target)) return;
     e.preventDefault();
